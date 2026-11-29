@@ -1028,18 +1028,41 @@ class NaverGenreExtractorV4:
 
         import re
         clean_target_title = re.sub(r'[\s_.,!?:;\'"~，：！？、～·-]+', '', title).lower()
-        subparts = [p.strip().lower() for p in re.split(r'[\s_.,!?:;\'"~，：！？、～·-]+', title) if len(p.strip()) >= 2]
-
-        # 유효 플랫폼 도메인 키워드
-        platform_url_keywords = [
-            'series.naver.com', 'novel.naver.com', 'ridibooks.com', 'munpia.com',
-            'novelpia.com', 'page.kakao.com', 'joara.com', 'novelnet', 'mrblue.com',
-            'kyobobook.co.kr', 'yes24.com', 'aladin.co.kr',
-            'qidian.com', 'jjwxc.net', 'jjwxc.com', 'baike.baidu.com',
-            'dcinside.com', 'arca.live', 'namu.wiki', 'ssn.so'
+        snippet_stopwords = {
+            '되지', '않는다', '절대', '나는', '내가', '나를', '그녀', '우리', '당신',
+            '에서', '으로', '하고', '하는', '되는', '되었다', '됐다', '합니다', '했다',
+            '소설', '웹소설', '세계', '세상', '최강', '천재', '이야기', '시작', '모든'
+        }
+        subparts = [
+            p.strip().lower()
+            for p in re.split(r'[\s_.,!?:;\'"~，：！？、～·-]+', title)
+            if len(p.strip()) >= 2 and p.strip().lower() not in snippet_stopwords
         ]
 
+        # 플랫폼별 도메인 매핑 (타 플랫폼 URL을 리디북스로 오표기하는 버그 방지)
+        platform_domain_map = {
+            'ridibooks': ['ridibooks.com/books/'],
+            'munpia': ['munpia.com'],
+            'naver_series': ['series.naver.com', 'novel.naver.com'],
+            'kakao': ['page.kakao.com'],
+            'novelpia': ['novelpia.com/novel/'],
+            'joara': ['joara.com/book/'],
+            'novelnet': ['ssn.so/novel/', 'novelnet'],
+            'webtoonguide': ['webtoonguide'],
+            'mrblue': ['mrblue.com'],
+            'kyobo': ['kyobobook.co.kr'],
+            'yes24': ['yes24.com'],
+            'aladin': ['aladin.co.kr'],
+            'qidian': ['qidian.com'],
+            'jjwxc': ['jjwxc.net', 'jjwxc.com'],
+            'baike': ['baike.baidu.com'],
+            'dcinside': ['dcinside.com'],
+            'arca': ['arca.live'],
+            'namu': ['namu.wiki'],
+        }
+
         for platform_key, kw_list in platform_keywords:
+            own_domains = platform_domain_map.get(platform_key, [])
             for item in text_items:
                 item_title = item.get('title', '')
                 item_snippet = item.get('snippet', '')
@@ -1049,16 +1072,23 @@ class NaverGenreExtractorV4:
                 clean_text = re.sub(r'<[^>]+>', '', full_text)
                 if len(clean_text) > 800:
                     continue
+                # 플랫폼 일반 소개/홈페이지/AI 요약 노이즈 차단
+                if any(noise in clean_text for noise in ('운영하는 대한민국 웹소설 플랫폼', '웹소설 플랫폼으로', '출처 정보 AI 생성')):
+                    continue
                 clean_item_text = re.sub(r'[\s_.,!?:;\'"~，：！？、～·-]+', '', clean_text).lower()
 
                 # [Fix] 스니펫 유효성 검증:
-                # 1. 검색 대상 소설의 제목(최소 2글자 이상) 또는 주요 2글자 이상 어휘가 검색 결과 텍스트에 포함되어 있어야 함
-                title_matches = (len(clean_target_title) >= 2 and clean_target_title in clean_item_text) or any(sp in clean_item_text for sp in subparts)
+                # 긴 제목은 전체 제목 포함 또는 핵심 어절 2개 이상 일치 필수 (단일 일반어 오탐 차단)
+                matched_sps = [sp for sp in subparts if sp in clean_item_text]
+                if len(subparts) >= 2:
+                    title_matches = (len(clean_target_title) >= 2 and clean_target_title in clean_item_text) or len(matched_sps) >= 2
+                else:
+                    title_matches = (len(clean_target_title) >= 2 and clean_target_title in clean_item_text) or bool(matched_sps)
                 if not title_matches:
                     continue
                 
-                # 2. 플랫폼 식별 (URL에 플랫폼 도메인이 있거나 텍스트에 플랫폼 키워드가 포함되어야 함)
-                has_platform_url = any(dom in item_url for dom in platform_url_keywords)
+                # 2. 플랫폼 식별 (해당 플랫폼 자체 도메인 또는 해당 플랫폼 키워드가 일치할 때만)
+                has_platform_url = any(dom in item_url for dom in own_domains)
                 has_platform_kw = any(kw in clean_text for kw in kw_list)
                 if not (has_platform_url or has_platform_kw):
                     continue

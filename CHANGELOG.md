@@ -5,6 +5,18 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.0.0/)를 따르며,
 버전 관리는 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다.
 
+## [v1.3.75] - 2026-11-29
+
+### Fixed & Improved
+
+- **네이버 스니펫 폴백 오매칭 및 리디북스 오표기 버그 수정 (`modules/classifier/src/core/naver_genre_extractor_v4.py`):**
+  - 스니펫 검증 시 일반 불용어(`절대`, `되지`, `않는다` 등)를 제외하고, 긴 제목은 전체 제목 포함 또는 핵심 어절 2개 이상 일치 시에만 채택하도록 강화.
+  - 플랫폼 일반 소개/AI 요약 문구를 스니펫 후보에서 차단하고, URL 도메인 검증을 해당 플랫폼 자체 도메인으로 한정해 타 플랫폼(조아라 등) 홈페이지가 `리디북스_snippet` 무협 등으로 오표기되던 버그 수정.
+- **`제천궐` 선협 판정 및 패러디 특징 중복 제거 (`core/utils/chinese_phonetic_analyzer.py`, `core/adapters/genre_classifier_adapter.py`, `core/utils/novel_trait_extractor.py`):**
+  - `제천궐`을 동양 궁정·선협으로 명시 등록해 `제천`→`현판` 오매칭 차단.
+  - `extract_traits()`에서 주 장르 문자열에 이미 포함된 특징(`헌터x헌터 패러디` 내 `헌터` 등)의 중복 추가 차단.
+  - 회귀 테스트 160개 전 항목 통과.
+
 ## [v1.3.74] - 2026-11-29
 
 ### Fixed & Improved

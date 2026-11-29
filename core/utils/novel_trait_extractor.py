@@ -707,7 +707,7 @@ class NovelTraitExtractor:
         }
 
         for trait_name, patterns in TRAIT_PATTERNS:
-            if trait_name in selected_set:
+            if trait_name in selected_set or trait_name in primary_genre:
                 continue
                 
             if trait_name == "빙의" and "책빙의" in selected_set:
