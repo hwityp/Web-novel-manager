@@ -781,29 +781,43 @@ class TitleAnchorExtractor:
             compact_g = compact_author_match.group(1).upper()
             author = author or compact_author_match.group(2).strip()
             name = compact_author_match.group(3).strip()
+            if compact_g.endswith('19') and not edition_info:
+                edition_info = '(19N)'
             if not genre:
                 if compact_g in ('로판', '로판19'):
                     genre = '로판'
                 elif compact_g in ('로', '로19'):
                     genre = '로맨스'
 
-        # 후행 대괄호 범위+외전 표기 정규화 (예: '[1-71외1-10]완결', '[1-70에필1-3외1-5]완결', '[1-141]연재완결')
+        # 후행 대괄호 범위+외전 표기 정규화 (예: '[1-71외1-10]완결', '[1-70에필1-3외1-5]완결', '[1-141]연재완결', '[1-173]1부완결', '[1-256]외포완결')
         bracket_range_match = re.search(
-            r'\[\s*(\d+\s*[-~]\s*\d+)\s*(?:에필\s*(\d+(?:\s*[-~]\s*\d+)?))?\s*(?:외(?:전)?\s*(\d+(?:\s*[-~]\s*\d+)?))?\s*\]\s*(?:연재\s*)?(완결?|完)?\s*$',
+            r'\[\s*(\d+\s*[-~]\s*\d+)\s*(?:에필\s*(\d+(?:\s*[-~]\s*\d+)?))?\s*(?:외(?:전)?\s*(\d+(?:\s*[-~]\s*\d+)?))?\s*\]\s*'
+            r'(?:(\d+(?:\s*[-~]\s*\d+)?\s*부)\s*)?'
+            r'(?:(외포|외전\s*포함)\s*)?'
+            r'(?:연재\s*)?(완결?|完)?'
+            r'(?:\s*(외포|외전\s*포함))?\s*$',
             name
         )
         if bracket_range_match:
             br_main = bracket_range_match.group(1).strip()
             br_epil = bracket_range_match.group(2)
             br_side = bracket_range_match.group(3)
-            br_comp = bracket_range_match.group(4)
-            tail_parts = [br_main]
+            br_part = bracket_range_match.group(4)
+            br_ext_pre = bracket_range_match.group(5)
+            br_comp = bracket_range_match.group(6)
+            br_ext_post = bracket_range_match.group(7)
+            tail_parts = []
+            if br_part:
+                tail_parts.append(re.sub(r'\s+', '', br_part))
+            tail_parts.append(br_main)
             if br_comp:
                 tail_parts.append('완')
             if br_epil:
                 tail_parts.append(f'에필 {br_epil.strip()}')
             if br_side:
                 tail_parts.append(f'외전 {br_side.strip()}')
+            elif br_ext_pre or br_ext_post:
+                tail_parts.append('외전')
             name = name[:bracket_range_match.start()].rstrip() + ' ' + ' '.join(tail_parts)
 
         # 선행 날짜 접두사 제거 (브래킷 태그 앞에 위치한 경우 포함)

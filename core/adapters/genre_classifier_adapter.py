@@ -1004,6 +1004,16 @@ class GenreClassifierAdapter:
             if mapped_genre in ('무협', '선협', '언정', '스포츠', '공포', '미분류'):
                 return '현판'
 
+        # '흑역사'에서 '역사' 부분매칭 오탐 차단 (예: '내 흑역사가 너무 강함' -> 현판)
+        if '흑역사' in full_ctx and mapped_genre == '역사':
+            if not any(hk in full_ctx for hk in ('삼국지', '조선', '고려', '제국', '왕조', '대체역사')):
+                return '현판'
+
+        # 게임판타지 제목 가드레일 (예: '디펜스 게임의 폭군이 되었다'에서 '폭군'으로 인한 로판 오탐 차단)
+        if any(gk in full_ctx for gk in ('디펜스 게임', '게임의 폭군', '게임 속')) and task.metadata.get('base_primary_genre') not in ('로판', '언정', '패러디'):
+            if mapped_genre in ('로판', '무협', '선협', '역사', '스포츠', '미분류'):
+                return '겜판'
+
         # 무협 보장
         if ctx_match(['항마신장', '항마장', '언가군림', '인주란', '군림', '검혼기행', '뇌룡검제', '종무', '국술！대종사', '국술!대종사', '국술', '대종사', '횡추궤괴', '극도무성', '횡추무도', '용상반약공', '고룡세계리적끽과검객', '고룡세계']):
             return '무협'
@@ -1339,6 +1349,10 @@ class GenreClassifierAdapter:
                 return {'genre': '역사', 'confidence': 0.95, 'source': source}
             if any(kw in full_override_ctx for kw in ('인생모의', '人生模拟', '아포칼립스', '멸망한 세계', '멸망한 세상')):
                 return {'genre': '퓨판', 'confidence': 0.95, 'source': source}
+            if any(kw in full_override_ctx for kw in ('디펜스 게임', '게임의 폭군')):
+                return {'genre': '겜판', 'confidence': 0.95, 'source': source}
+            if '흑역사' in full_override_ctx and not any(hk in full_override_ctx for hk in ('삼국지', '조선', '고려', '제국', '왕조')):
+                return {'genre': '현판', 'confidence': 0.92, 'source': source}
             if any(kw in full_override_ctx for kw in ('진짜 사나이', '협회 직원', '코인', '로또', '천재배우', '스캔들 메이커', '감정사')) or re.search(r'(?:^|\s)검사\s+[가-힣]{2,4}', full_override_ctx):
                 return {'genre': '현판', 'confidence': 0.92, 'source': source}
 
@@ -1360,6 +1374,9 @@ class GenreClassifierAdapter:
                     # 매칭된 키워드에서 가중치 표기 제거 (예: '진짜(1)' -> '진짜')
                     clean_kws = [re.sub(r'\(\d+\)$', '', str(k)).strip() for k in (g_kws or [])]
                     meaningful_kws = [k for k in clean_kws if k and k not in GENERIC_NOISE_KWS]
+                    # '흑역사'에 포함된 '역사' 부분매칭 오탐 제거
+                    if g_name == '역사' and '흑역사' in full_override_ctx and '역사' not in full_override_ctx.replace('흑역사', ''):
+                        meaningful_kws = [k for k in meaningful_kws if k != '역사']
                     if not meaningful_kws:
                         continue
                     # 가중치 합/점수가 너무 낮으면(단일 가중치 1~3 노이즈) 기각
