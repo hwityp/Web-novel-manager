@@ -32,6 +32,7 @@ import os
 import subprocess
 import sys
 from datetime import datetime
+import time
 import json
 
 from config.pipeline_config import PipelineConfig, GENRE_WHITELIST
@@ -644,7 +645,7 @@ class WNAPMainWindow(ctk.CTk):
 
     
     def _create_dashboard_widget(self, parent):
-        """대시보드 위젯 생성 - 실행 결과 요약"""
+        """대시보드 위젯 생성 - 실행 결과 요약 및 단계별 누적 이력"""
         dashboard_card = ctk.CTkFrame(
             parent,
             fg_color=THEME["bg_card"],
@@ -653,56 +654,97 @@ class WNAPMainWindow(ctk.CTk):
             border_color=THEME["accent_blue"]
         )
         dashboard_card.grid(row=0, column=1, padx=0, pady=0, sticky="nsew")
-        
-        # 제목
+
+        # 헤더 행 (제목 + 현재 상태)
+        header_row = ctk.CTkFrame(dashboard_card, fg_color="transparent")
+        header_row.pack(fill="x", padx=PADDING_LARGE, pady=(PADDING_BASE, 4))
+
         title_label = ctk.CTkLabel(
-            dashboard_card,
+            header_row,
             text="📊 실행 결과",
             font=ctk.CTkFont(family=FONT_FAMILY, size=FONT_SIZE_LARGE, weight="bold"),
             text_color=THEME["text_primary"]
         )
-        title_label.pack(anchor="w", padx=PADDING_LARGE, pady=(PADDING_LARGE, PADDING_BASE))
-        
-        # 통계 그리드
-        stats_frame = ctk.CTkFrame(dashboard_card, fg_color="transparent")
-        stats_frame.pack(fill="x", padx=PADDING_LARGE, pady=(0, PADDING_BASE))
-        stats_frame.grid_columnconfigure((0, 1), weight=1)
-        
-        self._create_stat_item(stats_frame, 0, 0, "총 파일", "-", THEME["text_primary"], "total")
-        self._create_stat_item(stats_frame, 0, 1, "✓ 성공", "-", THEME["status_success"], "success")
-        self._create_stat_item(stats_frame, 1, 0, "✗ 실패", "-", THEME["status_error"], "failed")
-        self._create_stat_item(stats_frame, 1, 1, "⊘ 건너뜀", "-", THEME["status_skipped"], "skipped")
-        
-        # 상태 표시
+        title_label.pack(side="left")
+
         self.status_label = ctk.CTkLabel(
-            dashboard_card,
+            header_row,
             text="⏸ 대기 중",
-            font=ctk.CTkFont(family=FONT_FAMILY, size=FONT_SIZE_BASE),
-            text_color=THEME["text_muted"]
-        )
-        self.status_label.pack(anchor="w", padx=PADDING_LARGE, pady=(0, PADDING_LARGE))
-    
-    def _create_stat_item(self, parent, row, col, label_text, value, color, attr_name):
-        """통계 아이템 생성"""
-        frame = ctk.CTkFrame(parent, fg_color="transparent")
-        frame.grid(row=row, column=col, padx=PADDING_SMALL, pady=PADDING_SMALL, sticky="w")
-        
-        label = ctk.CTkLabel(
-            frame,
-            text=label_text,
             font=ctk.CTkFont(family=FONT_FAMILY, size=FONT_SIZE_SMALL),
             text_color=THEME["text_muted"]
         )
-        label.pack(anchor="w")
-        
+        self.status_label.pack(side="right")
+
+        # 상단 컴팩트 KPI 바 (4개 지표를 한 줄에 깔끔하게 표시)
+        stats_frame = ctk.CTkFrame(dashboard_card, fg_color=THEME["bg_input"], corner_radius=8)
+        stats_frame.pack(fill="x", padx=PADDING_LARGE, pady=(0, 6))
+        stats_frame.grid_columnconfigure((0, 1, 2, 3), weight=1)
+
+        self._create_stat_item(stats_frame, 0, 0, "총 파일", "-", THEME["text_primary"], "total")
+        self._create_stat_item(stats_frame, 0, 1, "✓ 성공", "-", THEME["status_success"], "success")
+        self._create_stat_item(stats_frame, 0, 2, "⚠ 미분류/건너뜀", "-", THEME["status_warning"], "skipped")
+        self._create_stat_item(stats_frame, 0, 3, "✗ 실패", "-", THEME["status_error"], "failed")
+
+        # 단계별 누적 이력 패널 (단계를 진행해도 이전 단계 기록 보존)
+        history_frame = ctk.CTkFrame(dashboard_card, fg_color="transparent")
+        history_frame.pack(fill="both", expand=True, padx=PADDING_LARGE, pady=(0, PADDING_BASE))
+        history_frame.grid_columnconfigure(1, weight=1)
+
+        self._active_stage_key: Optional[str] = None
+        self._stage_start_time: float = 0.0
+        self.stage_history: Dict[str, Dict[str, Any]] = {}
+        self.stage_row_widgets: Dict[str, tuple] = {}
+
+        stage_defs = [
+            ("scan", "1. 스캔"),
+            ("classify", "2. 추론"),
+            ("normalize", "3. 정규화"),
+            ("execute", "4. 실행"),
+        ]
+        for idx, (s_key, s_title) in enumerate(stage_defs):
+            badge_lbl = ctk.CTkLabel(
+                history_frame,
+                text=f"○ {s_title}",
+                font=ctk.CTkFont(family=FONT_FAMILY, size=FONT_SIZE_SMALL, weight="bold"),
+                text_color=THEME["text_muted"],
+                width=74,
+                anchor="w"
+            )
+            badge_lbl.grid(row=idx, column=0, padx=(0, 6), pady=1, sticky="w")
+
+            detail_lbl = ctk.CTkLabel(
+                history_frame,
+                text="대기",
+                font=ctk.CTkFont(family=FONT_FAMILY, size=FONT_SIZE_SMALL),
+                text_color=THEME["text_muted"],
+                anchor="w"
+            )
+            detail_lbl.grid(row=idx, column=1, padx=0, pady=1, sticky="ew")
+
+            self.stage_row_widgets[s_key] = (badge_lbl, detail_lbl, s_title)
+            self.stage_history[s_key] = {"state": "pending", "detail": "대기"}
+
+    def _create_stat_item(self, parent, row, col, label_text, value, color, attr_name):
+        """통계 아이템 생성 (컴팩트 KPI 셀)"""
+        frame = ctk.CTkFrame(parent, fg_color="transparent")
+        frame.grid(row=row, column=col, padx=6, pady=4, sticky="ew")
+
+        label = ctk.CTkLabel(
+            frame,
+            text=label_text,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=11),
+            text_color=THEME["text_muted"]
+        )
+        label.pack(anchor="center")
+
         value_label = ctk.CTkLabel(
             frame,
             text=value,
-            font=ctk.CTkFont(family=FONT_FAMILY, size=FONT_SIZE_DASHBOARD, weight="bold"),
+            font=ctk.CTkFont(family=FONT_FAMILY, size=18, weight="bold"),
             text_color=color
         )
-        value_label.pack(anchor="w")
-        
+        value_label.pack(anchor="center")
+
         if attr_name == "total":
             self.stat_total_label = value_label
         elif attr_name == "success":
@@ -1168,6 +1210,8 @@ class WNAPMainWindow(ctk.CTk):
                     text=f"⏳ 처리 중 ({current}/{total})",
                     text_color=THEME["status_warning"]
                 )
+                if getattr(self, "_active_stage_key", None) in getattr(self, "stage_row_widgets", {}):
+                    self._set_stage_status(self._active_stage_key, "running", f"진행 중 ({current}/{total})")
                 
                 # Real-time Treeview Update
                 if task and self.result_tree.exists(str(current - 1)):
@@ -1278,12 +1322,99 @@ class WNAPMainWindow(ctk.CTk):
         self.tasks_cache = []
     
     def _reset_summary(self):
-        """요약 레이블 초기화"""
+        """요약 레이블 및 단계별 누적 이력 초기화"""
         self.stat_total_label.configure(text="-")
         self.stat_success_label.configure(text="-")
         self.stat_failed_label.configure(text="-")
         self.stat_skipped_label.configure(text="-")
-    
+        self._active_stage_key = None
+        for s_key in ("scan", "classify", "normalize", "execute"):
+            self._set_stage_status(s_key, "pending", "대기")
+
+    def _set_stage_status(self, stage_key: str, state: str, detail_text: str):
+        """특정 단계의 누적 이력 행만 갱신 (다른 단계 기록은 유지)"""
+        widgets = getattr(self, "stage_row_widgets", {}).get(stage_key)
+        if not widgets:
+            return
+        badge_lbl, detail_lbl, s_title = widgets
+        icon_map = {
+            "pending": ("○", THEME["text_muted"], THEME["text_muted"]),
+            "running": ("⏳", THEME["status_warning"], THEME["status_warning"]),
+            "done": ("✅", THEME["status_success"], THEME["text_primary"]),
+            "error": ("❌", THEME["status_error"], THEME["status_error"]),
+        }
+        icon, badge_color, detail_color = icon_map.get(state, icon_map["pending"])
+        badge_lbl.configure(text=f"{icon} {s_title}", text_color=badge_color)
+        detail_lbl.configure(text=detail_text, text_color=detail_color)
+        self.stage_history[stage_key] = {"state": state, "detail": detail_text}
+
+    def _summarize_stage_metrics(
+        self,
+        tasks: List[NovelTask],
+        stage: str,
+        result: Optional[PipelineResult] = None,
+        elapsed: Optional[float] = None
+    ) -> str:
+        """단계별 핵심 통계 요약 문자열 생성"""
+        total = len(tasks)
+        time_suffix = f" ({elapsed:.1f}s)" if elapsed is not None and elapsed >= 0.05 else ""
+
+        if stage == "scan":
+            kr = sum(1 for t in tasks if t.metadata.get("country_origin") == "KR")
+            cn = sum(1 for t in tasks if t.metadata.get("country_origin") == "CN")
+            jp = sum(1 for t in tasks if t.metadata.get("country_origin") == "JP")
+            etc = total - kr - cn - jp
+            parts = [f"KR {kr}", f"CN {cn}"]
+            if jp:
+                parts.append(f"JP {jp}")
+            if etc:
+                parts.append(f"기타 {etc}")
+            return f"{total}건 ({' · '.join(parts)}){time_suffix}"
+
+        if stage == "classify":
+            unclassified = sum(1 for t in tasks if not t.genre or t.genre == "미분류")
+            classified = total - unclassified
+            high_cnt = sum(1 for t in tasks if (t.confidence or "").lower() == "high" and t.genre and t.genre != "미분류")
+            return f"확정 {classified} · 미분류 {unclassified} (고신뢰 {high_cnt}){time_suffix}"
+
+        if stage == "normalize":
+            changed = 0
+            unchanged = 0
+            for t in tasks:
+                norm_name = str(t.metadata.get("normalized_name") or "").strip()
+                if not norm_name:
+                    continue
+                if norm_name != t.raw_name:
+                    changed += 1
+                else:
+                    unchanged += 1
+            return f"변경 {changed} · 유지 {unchanged}{time_suffix}"
+
+        if stage == "apply_source":
+            ok = result.processed if result else sum(1 for t in tasks if t.status != "failed")
+            fail = result.failed if result else sum(1 for t in tasks if t.status == "failed")
+            return f"소스적용 {ok} · 실패 {fail}{time_suffix}"
+
+        # execute
+        ok = result.processed if result else sum(1 for t in tasks if t.status == "completed")
+        fail = result.failed if result else sum(1 for t in tasks if t.status == "failed")
+        skip = result.skipped if result else sum(1 for t in tasks if t.status == "skipped")
+        return f"이동 {ok} · 실패 {fail} · 건너뜀 {skip}{time_suffix}"
+
+    def _refresh_live_stage_summaries(self):
+        """수동 편집/단일 재추론 직후 현재 완료된 단계 통계 및 상단 KPI 실시간 갱신"""
+        tasks = getattr(self, "tasks_cache", [])
+        if not tasks:
+            return
+        if getattr(self, "step_genre_done", False):
+            self._set_stage_status("classify", "done", self._summarize_stage_metrics(tasks, "classify"))
+        if getattr(self, "step_normalize_done", False):
+            self._set_stage_status("normalize", "done", self._summarize_stage_metrics(tasks, "normalize"))
+        # 현재 가장 최신 완료 단계 기준으로 상단 KPI도 동기화
+        if getattr(self, "step_genre_done", False):
+            res = self._build_stage_result(tasks, "classify")
+            self._update_summary(res)
+
     def _update_summary(self, result: PipelineResult):
         """요약 레이블 업데이트"""
         self.stat_total_label.configure(text=str(result.total_files))
@@ -1638,21 +1769,21 @@ class WNAPMainWindow(ctk.CTk):
     def _on_btn_folder_click(self):
         """1. 폴더 스캔 버튼 클릭"""
         if not self._validate_inputs(): return
-        self._run_async_task(self._execute_stage1, "Stage 1: 폴더 스캔")
+        self._run_async_task(self._execute_stage1, "Stage 1: 폴더 스캔", stage_key="scan")
 
     def _on_btn_genre_click(self):
         """2. 장르 추론 버튼 클릭"""
         if not self.step_folder_done:
             messagebox.showwarning("순서 오류", "먼저 [1. 폴더 스캔]을 실행해주세요.")
             return
-        self._run_async_task(self._execute_stage2, "Stage 2: 장르 추론 (키워드/사전/웹검색)")
+        self._run_async_task(self._execute_stage2, "Stage 2: 장르 추론 (키워드/사전/웹검색)", stage_key="classify")
 
     def _on_btn_normalize_click(self):
         """3. 파일명 정규화 (미리보기 생성) 버튼 클릭"""
         if not self.step_folder_done:
             messagebox.showwarning("순서 오류", "먼저 [1. 폴더 스캔]을 실행해주세요.")
             return
-        self._run_async_task(self._execute_stage_normalize, "Stage 3: 파일명 정규화 미리보기")
+        self._run_async_task(self._execute_stage_normalize, "Stage 3: 파일명 정규화 미리보기", stage_key="normalize")
 
     def _on_btn_execute_click(self):
         """4. 정규화 실행 (타겟 이동/저장) 버튼 클릭"""
@@ -1663,7 +1794,7 @@ class WNAPMainWindow(ctk.CTk):
         if not messagebox.askyesno("최종 정규화 실행 확인", f"총 {len(self.tasks_cache)}개의 파일명을 최종 정규화하고 타겟 폴더로 이동/저장하시겠습니까?"):
             return
             
-        self._run_async_task(self._execute_stage3, "Stage 4: 파일명 정규화 및 이동")
+        self._run_async_task(self._execute_stage3, "Stage 4: 파일명 정규화 및 이동", stage_key="execute")
 
     def _on_btn_apply_source_click(self):
         """정규화 결과 소스 즉시 반영 버튼 클릭"""
@@ -1674,7 +1805,7 @@ class WNAPMainWindow(ctk.CTk):
         if not messagebox.askyesno("소스 즉시 반영 확인", f"현재 미리보기 중인 {len(self.tasks_cache)}개의 정규화된 파일명을 원본 소스 폴더의 실제 파일에 그대로 적용하시겠습니까?"):
             return
             
-        self._run_async_task(self._execute_apply_source, "소스 파일명 변경 (In-place)")
+        self._run_async_task(self._execute_apply_source, "소스 파일명 변경 (In-place)", stage_key="execute")
 
     def _on_btn_batch_click(self):
         """일괄 처리 버튼 클릭 (순서: 폴더 스캔 ➔ 장르 추론 ➔ 파일명 정규화 ➔ 최종 실행)"""
@@ -1686,7 +1817,7 @@ class WNAPMainWindow(ctk.CTk):
         ):
             return
             
-        self._run_async_task(self._execute_batch, "일괄 처리 (장르 추론 ➔ 파일명 정규화 ➔ 이동)")
+        self._run_async_task(self._execute_batch, "일괄 처리 (장르 추론 ➔ 파일명 정규화 ➔ 이동)", stage_key="scan")
 
     def _on_btn_reset_click(self):
         """초기화 버튼 클릭"""
@@ -1714,7 +1845,7 @@ class WNAPMainWindow(ctk.CTk):
         self._log_to_file("UI 및 상태 초기화 완료")
 
 
-    def _run_async_task(self, target_func, description: str):
+    def _run_async_task(self, target_func, description: str, stage_key: Optional[str] = None):
         """비동기 작업 실행 공통 래퍼"""
         if self.is_running: return
         
@@ -1726,6 +1857,16 @@ class WNAPMainWindow(ctk.CTk):
         self.progress_bar.set(0)
         self.progress_label.configure(text=f"{description} 준비 중...")
         self.status_label.configure(text=f"⏳ {description} 중...", text_color=THEME["status_warning"])
+
+        # 단계별 누적 이력 상태 갱신 (이전 단계는 보존하고, 현재 이후 단계만 대기 초기화)
+        self._active_stage_key = stage_key
+        self._stage_start_time = time.monotonic()
+        stage_order = ["scan", "classify", "normalize", "execute"]
+        if stage_key in stage_order:
+            idx = stage_order.index(stage_key)
+            self._set_stage_status(stage_key, "running", "진행 중...")
+            for downstream in stage_order[idx + 1:]:
+                self._set_stage_status(downstream, "pending", "대기")
         
         thread = threading.Thread(target=target_func, daemon=True)
         thread.start()
@@ -1785,7 +1926,7 @@ class WNAPMainWindow(ctk.CTk):
             self.step_normalize_done = False
             
             # UI 업데이트
-            self.after(0, lambda: self._show_stage_result(result, "Stage 1 폴더 스캔 완료"))
+            self.after(0, lambda: self._show_stage_result(result, "Stage 1 폴더 스캔 완료", stage_key="scan"))
             self.after(0, self._update_button_states)
             
         except Exception as e:
@@ -1815,7 +1956,7 @@ class WNAPMainWindow(ctk.CTk):
             result = self._build_stage_result(tasks, 'classify')
             self.last_result = result
             
-            self.after(0, lambda: self._show_stage_result(result, "Stage 2 장르 추론 완료 (파일명 정규화 대기)"))
+            self.after(0, lambda: self._show_stage_result(result, "Stage 2 장르 추론 완료", stage_key="classify"))
             self.after(0, self._update_button_states)
             
         except Exception as e:
@@ -1841,7 +1982,7 @@ class WNAPMainWindow(ctk.CTk):
             result = self._build_stage_result(tasks, 'normalize')
             self.last_result = result
             
-            self.after(0, lambda: self._show_stage_result(result, "Stage 3 파일명 정규화 미리보기 완료"))
+            self.after(0, lambda: self._show_stage_result(result, "Stage 3 파일명 정규화 완료", stage_key="normalize"))
             self.after(0, self._update_button_states)
             
         except Exception as e:
@@ -1892,7 +2033,7 @@ class WNAPMainWindow(ctk.CTk):
             result = self._build_stage_result(tasks, 'apply_source')
             self.last_result = result
             
-            self.after(0, lambda: self._show_stage_result(result, "소스 변경 완료"))
+            self.after(0, lambda: self._show_stage_result(result, "소스 변경 완료", stage_key="execute", metric_stage="apply_source"))
             self.after(0, lambda: messagebox.showinfo("완료", "정규화된 파일명이 소스 폴더에 즉시 변경(저장)되었습니다."))
             
         except Exception as e:
@@ -1911,6 +2052,7 @@ class WNAPMainWindow(ctk.CTk):
             )
             
             # --- 1단계: 폴더 스캔 ---
+            t0 = time.monotonic()
             self._log_to_file("=== [일괄 처리] 1단계: 폴더 스캔 시작 ===")
             tasks = orchestrator.run_stage1(source_folder)
             if not tasks:
@@ -1918,22 +2060,34 @@ class WNAPMainWindow(ctk.CTk):
                 return
 
             self.tasks_cache = tasks
-            self._populate_result_table(tasks)
             self.step_folder_done = True
+            scan_res = self._build_stage_result(tasks, 'scan')
+            scan_elapsed = time.monotonic() - t0
+            self.after(0, lambda r=scan_res, e=scan_elapsed: self._show_stage_result(r, "1단계 스캔 완료", stage_key="scan", elapsed=e))
             
             # --- 2단계: 장르 추론 (키워드/사전/웹검색 및 국적 판별) ---
+            t1 = time.monotonic()
+            self._active_stage_key = "classify"
+            self.after(0, lambda: self._set_stage_status("classify", "running", "진행 중..."))
             self._log_to_file("=== [일괄 처리] 2단계: 장르 추론 시작 ===")
             tasks = orchestrator.run_stage2(tasks)
             self.tasks_cache = tasks
-            self._populate_result_table(tasks)
             self.step_genre_done = True
+            cls_res = self._build_stage_result(tasks, 'classify')
+            cls_elapsed = time.monotonic() - t1
+            self.after(0, lambda r=cls_res, e=cls_elapsed: self._show_stage_result(r, "2단계 장르 추론 완료", stage_key="classify", elapsed=e))
             
             # --- 3단계: 파일명 정규화 (추론된 장르 바탕 최종 정규화 미리보기 생성) ---
+            t2 = time.monotonic()
+            self._active_stage_key = "normalize"
+            self.after(0, lambda: self._set_stage_status("normalize", "running", "진행 중..."))
             self._log_to_file("=== [일괄 처리] 3단계: 파일명 정규화 시작 ===")
             tasks = orchestrator.run_stage_normalize_preview(tasks)
             self.tasks_cache = tasks
-            self._populate_result_table(tasks)
             self.step_normalize_done = True
+            norm_res = self._build_stage_result(tasks, 'normalize')
+            norm_elapsed = time.monotonic() - t2
+            self.after(0, lambda r=norm_res, e=norm_elapsed: self._show_stage_result(r, "3단계 정규화 완료", stage_key="normalize", elapsed=e))
             
             # --- 최종 실행 안전 확인 팝업 (메인 스레드 연동) ---
             confirm_event = threading.Event()
@@ -1955,6 +2109,9 @@ class WNAPMainWindow(ctk.CTk):
                 return
 
             # --- 4단계: 최종 파일명 정규화 및 이동 실행 ---
+            self._stage_start_time = time.monotonic()
+            self._active_stage_key = "execute"
+            self.after(0, lambda: self._set_stage_status("execute", "running", "진행 중..."))
             self._log_to_file("=== [일괄 처리] 4단계: 파일명 정규화 및 이동 시작 ===")
             result = orchestrator.run_stage3(tasks, source_folder)
             
@@ -1975,25 +2132,48 @@ class WNAPMainWindow(ctk.CTk):
     def _handle_error(self, e):
         """에러 처리"""
         self._log_to_file(f"오류 발생: {e}")
+        stage_k = getattr(self, "_active_stage_key", None)
+        if stage_k:
+            self.after(0, lambda sk=stage_k: self._set_stage_status(sk, "error", "오류 발생"))
         self.after(0, lambda: messagebox.showerror("오류", f"작업 중 오류 발생:\n{e}"))
 
     def _finish_task(self):
         """작업 종료 공통 처리"""
         self.is_running = False
+        self._active_stage_key = None
         self.after(0, lambda: self._set_ui_state(True))
         self.after(0, lambda: self.progress_bar.set(1))
         self.after(0, self._update_button_states)
 
-    def _show_stage_result(self, result: PipelineResult, msg: str):
-        """중간 단계 결과 표시"""
+    def _show_stage_result(
+        self,
+        result: PipelineResult,
+        msg: str,
+        stage_key: Optional[str] = None,
+        metric_stage: Optional[str] = None,
+        elapsed: Optional[float] = None
+    ):
+        """중간 단계 결과 표시 (이전 단계 기록 보존 + 현재 단계 누적 갱신)"""
         self._populate_result_table(result.tasks)
         self.status_label.configure(text=f"✅ {msg}", text_color=THEME["status_success"])
         self.progress_label.configure(text=f"{msg} ({result.total_files}개 파일)")
         self._update_summary(result)
 
+        if stage_key:
+            used_elapsed = elapsed
+            if used_elapsed is None and getattr(self, "_stage_start_time", 0.0) > 0:
+                used_elapsed = time.monotonic() - self._stage_start_time
+            detail = self._summarize_stage_metrics(
+                result.tasks,
+                metric_stage or stage_key,
+                result=result,
+                elapsed=used_elapsed
+            )
+            self._set_stage_status(stage_key, "done", detail)
+
     def _show_final_result(self, result: PipelineResult):
         """최종 실행 결과 표시"""
-        self._show_stage_result(result, "최종 실행 완료")
+        self._show_stage_result(result, "최종 실행 완료", stage_key="execute", metric_stage="execute")
         self.open_folder_btn.configure(state="normal")
         
         # 자동 폴더 열기 (편의성)
@@ -2072,6 +2252,7 @@ class WNAPMainWindow(ctk.CTk):
             task.metadata['user_edited'] = True
             self._log_to_file(f"파일명 수동 변경: {current_val} -> {new_val}")
             self._apply_table_filter()
+            self._refresh_live_stage_summaries()
 
     def _ctx_edit_genre(self):
         """우클릭/더블클릭: 장르 편집"""
@@ -2108,6 +2289,7 @@ class WNAPMainWindow(ctk.CTk):
                 
             self._log_to_file(f"장르 수동 변경: {current_genre} -> {new_genre}")
             self._apply_table_filter()
+            self._refresh_live_stage_summaries()
 
     def _ctx_reclassify_single(self):
         """우클릭: 단일 항목 장르 재추론 (비동기)"""
@@ -2151,6 +2333,7 @@ class WNAPMainWindow(ctk.CTk):
         if 0 <= task_idx < len(self.tasks_cache):
             self.tasks_cache[task_idx] = updated_task
             self._apply_table_filter()
+            self._refresh_live_stage_summaries()
             self.status_label.configure(
                 text=f"✔ '{updated_task.title}' 재추론 완료: [{updated_task.genre}]", 
                 text_color=THEME["status_success"]
