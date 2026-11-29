@@ -78,17 +78,27 @@ THEME = {
     "text_secondary": "#E0E0E0",
     "text_muted": "#B0B0B0",
     
-    # 버튼 텍스트 색상 (최대 시인성)
+    # 버튼 텍스트 색상 (WCAG AA+ 고대비 시인성)
     "button_text": "#FFFFFF",
-    "button_text_disabled": "#808080",
+    "button_text_disabled": "#9CA3AF",
+    "button_disabled_bg": "#3A3F47",
+    "button_disabled_border": "#4B5563",
     
-    # 강조 색상 (더 밝게 조정)
-    "accent_blue": "#5A9FE9",
-    "accent_blue_hover": "#6BB0FA",
-    "accent_green": "#5DBF60",
-    "accent_green_hover": "#6ED071",
-    "accent_gray": "#707070",
-    "accent_gray_hover": "#808080",
+    # 강조 색상 (다크 테마에서 흰색 글자 대비 >= 4.8:1 보장)
+    "accent_blue": "#2563EB",
+    "accent_blue_hover": "#1D4ED8",
+    "accent_green": "#15803D",
+    "accent_green_hover": "#166534",
+    "accent_gray": "#475569",
+    "accent_gray_hover": "#334155",
+    "accent_purple": "#7C3AED",
+    "accent_purple_hover": "#6D28D9",
+    "accent_orange": "#C2410C",
+    "accent_orange_hover": "#9A3412",
+    "accent_indigo": "#1D4ED8",
+    "accent_indigo_hover": "#1E40AF",
+    "accent_red": "#DC2626",
+    "accent_red_hover": "#B91C1C",
     
     # 상태 색상
     "status_success": "#4ade80",
@@ -1047,6 +1057,9 @@ class WNAPMainWindow(ctk.CTk):
             font=btn_font,
             height=BTN_H, corner_radius=BUTTON_CORNER_RADIUS,
             fg_color=THEME["accent_gray"], hover_color=THEME["accent_gray_hover"],
+            border_width=1, border_color="#64748B",
+            text_color=THEME["button_text"],
+            text_color_disabled=THEME["button_text_disabled"],
             command=self._on_btn_folder_click
         )
         self.btn_folder.grid(row=0, column=0, padx=(PADDING_BASE, 3), pady=PADDING_BASE, sticky="ew")
@@ -1057,9 +1070,9 @@ class WNAPMainWindow(ctk.CTk):
             font=btn_font,
             height=BTN_H, corner_radius=BUTTON_CORNER_RADIUS,
             fg_color=THEME["accent_blue"], hover_color=THEME["accent_blue_hover"],
-            border_width=2, border_color="#89CFF0",
-            text_color="#FFFFFF",
-            text_color_disabled="#D0D0D0",
+            border_width=2, border_color="#60A5FA",
+            text_color=THEME["button_text"],
+            text_color_disabled=THEME["button_text_disabled"],
             state="disabled",
             command=self._on_btn_genre_click
         )
@@ -1070,10 +1083,10 @@ class WNAPMainWindow(ctk.CTk):
             button_frame, text="3. 파일명 정규화",
             font=btn_font,
             height=BTN_H, corner_radius=BUTTON_CORNER_RADIUS,
-            fg_color="#8E44AD", hover_color="#9B59B6",
-            border_width=1, border_color="#BB8FCE",
-            text_color="#FFFFFF",
-            text_color_disabled="#D0D0D0",
+            fg_color=THEME["accent_purple"], hover_color=THEME["accent_purple_hover"],
+            border_width=1, border_color="#A78BFA",
+            text_color=THEME["button_text"],
+            text_color_disabled=THEME["button_text_disabled"],
             state="disabled",
             command=self._on_btn_normalize_click
         )
@@ -1084,10 +1097,10 @@ class WNAPMainWindow(ctk.CTk):
             button_frame, text="4. 정규화 실행",
             font=btn_font,
             height=BTN_H, corner_radius=BUTTON_CORNER_RADIUS,
-            fg_color="#27AE60", hover_color="#2ECC71",
-            border_width=1, border_color="#58D68D",
-            text_color="#FFFFFF",
-            text_color_disabled="#D0D0D0",
+            fg_color=THEME["accent_green"], hover_color=THEME["accent_green_hover"],
+            border_width=1, border_color="#4ADE80",
+            text_color=THEME["button_text"],
+            text_color_disabled=THEME["button_text_disabled"],
             state="disabled",
             command=self._on_btn_execute_click
         )
@@ -1098,37 +1111,60 @@ class WNAPMainWindow(ctk.CTk):
             button_frame, text="소스에 즉시 반영",
             font=btn_font,
             height=BTN_H, corner_radius=BUTTON_CORNER_RADIUS,
-            fg_color="#D35400", hover_color="#E67E22",
-            border_width=1, border_color="#EDBB99",
-            text_color="#FFFFFF",
-            text_color_disabled="#D0D0D0",
+            fg_color=THEME["accent_orange"], hover_color=THEME["accent_orange_hover"],
+            border_width=1, border_color="#FB923C",
+            text_color=THEME["button_text"],
+            text_color_disabled=THEME["button_text_disabled"],
             state="disabled",
             command=self._on_btn_apply_source_click
         )
         self.btn_apply_source.grid(row=0, column=4, padx=3, pady=PADDING_BASE, sticky="ew")
         
-        # 5. 일괄 처리 (col 5, Blue Color)
+        # 5. 일괄 처리 (col 5, Deep Indigo Blue)
         self.btn_batch = ctk.CTkButton(
             button_frame, text="⚡ 일괄 처리",
             font=btn_font,
             height=BTN_H, corner_radius=BUTTON_CORNER_RADIUS,
-            fg_color="#2980B9", hover_color="#3498DB",
-            text_color="#FFFFFF",
-            text_color_disabled="#D0D0D0",
-            border_width=0,
+            fg_color=THEME["accent_indigo"], hover_color=THEME["accent_indigo_hover"],
+            border_width=1, border_color="#60A5FA",
+            text_color=THEME["button_text"],
+            text_color_disabled=THEME["button_text_disabled"],
             command=self._on_btn_batch_click
         )
         self.btn_batch.grid(row=0, column=5, padx=3, pady=PADDING_BASE, sticky="ew")
         
-        # 6. 초기화 (col 6)
+        # 6. 초기화 (col 6, Deep Crimson)
         self.btn_reset = ctk.CTkButton(
             button_frame, text="↺ 초기화",
             font=btn_font,
             height=BTN_H, corner_radius=BUTTON_CORNER_RADIUS,
-            fg_color=THEME["status_error"], hover_color="#FCA5A5",
+            fg_color=THEME["accent_red"], hover_color=THEME["accent_red_hover"],
+            border_width=1, border_color="#F87171",
+            text_color=THEME["button_text"],
+            text_color_disabled=THEME["button_text_disabled"],
             command=self._on_btn_reset_click
         )
         self.btn_reset.grid(row=0, column=6, padx=(3, PADDING_BASE), pady=PADDING_BASE, sticky="ew")
+
+        # 활성/비활성 시 배경·테두리 대비 자동 전환을 위한 스타일 맵 등록
+        self._button_active_styles = {
+            self.source_btn: (THEME["accent_blue"], THEME["accent_blue"]),
+            self.target_btn: (THEME["accent_blue"], THEME["accent_blue"]),
+            self.manage_dict_btn: (THEME["accent_blue"], THEME["accent_blue"]),
+            self.save_csv_btn: (THEME["accent_gray"], THEME["accent_gray"]),
+            self.copy_feedback_btn: (THEME["accent_gray"], THEME["accent_gray"]),
+            self.open_folder_btn: (THEME["accent_gray"], THEME["accent_gray"]),
+            self.btn_folder: (THEME["accent_gray"], "#64748B"),
+            self.btn_genre: (THEME["accent_blue"], "#60A5FA"),
+            self.btn_normalize: (THEME["accent_purple"], "#A78BFA"),
+            self.btn_execute: (THEME["accent_green"], "#4ADE80"),
+            self.btn_apply_source: (THEME["accent_orange"], "#FB923C"),
+            self.btn_batch: (THEME["accent_indigo"], "#60A5FA"),
+            self.btn_reset: (THEME["accent_red"], "#F87171"),
+        }
+        # 초기 비활성 버튼들 즉시 고대비 비활성 스타일 적용
+        for _b in (self.btn_genre, self.btn_normalize, self.btn_execute, self.btn_apply_source, self.save_csv_btn, self.copy_feedback_btn):
+            self._set_button_state(_b, "disabled")
 
         # 툴팁 연결
         self.tooltips.extend([
@@ -1363,6 +1399,8 @@ class WNAPMainWindow(ctk.CTk):
             kr = sum(1 for t in tasks if t.metadata.get("country_origin") == "KR")
             cn = sum(1 for t in tasks if t.metadata.get("country_origin") == "CN")
             jp = sum(1 for t in tasks if t.metadata.get("country_origin") == "JP")
+            if kr == 0 and cn == 0 and jp == 0:
+                return f"{total}건 탐색 완료{time_suffix}"
             etc = total - kr - cn - jp
             parts = [f"KR {kr}", f"CN {cn}"]
             if jp:
@@ -1374,8 +1412,10 @@ class WNAPMainWindow(ctk.CTk):
         if stage == "classify":
             unclassified = sum(1 for t in tasks if not t.genre or t.genre == "미분류")
             classified = total - unclassified
-            high_cnt = sum(1 for t in tasks if (t.confidence or "").lower() == "high" and t.genre and t.genre != "미분류")
-            return f"확정 {classified} · 미분류 {unclassified} (고신뢰 {high_cnt}){time_suffix}"
+            kr = sum(1 for t in tasks if t.metadata.get("country_origin") == "KR")
+            cn = sum(1 for t in tasks if t.metadata.get("country_origin") == "CN")
+            origin_str = f" · KR {kr}/CN {cn}" if (kr or cn) else ""
+            return f"확정 {classified} · 미분류 {unclassified}{origin_str}{time_suffix}"
 
         if stage == "normalize":
             changed = 0
@@ -1731,6 +1771,26 @@ class WNAPMainWindow(ctk.CTk):
         
         return True
 
+    def _set_button_state(self, btn, state: str):
+        """버튼 활성/비활성 상태에 맞춰 배경·테두리·글자색 대비를 자동 전환"""
+        styles = getattr(self, "_button_active_styles", {})
+        if state == "normal":
+            if btn in styles:
+                fg, bd = styles[btn]
+                btn.configure(state="normal", fg_color=fg, border_color=bd, text_color=THEME["button_text"])
+            else:
+                btn.configure(state="normal")
+        else:
+            if btn in styles:
+                btn.configure(
+                    state="disabled",
+                    fg_color=THEME["button_disabled_bg"],
+                    border_color=THEME["button_disabled_border"],
+                    text_color_disabled=THEME["button_text_disabled"]
+                )
+            else:
+                btn.configure(state="disabled")
+
     def _update_button_states(self):
         """단계별 버튼 활성화/비활성화 상태 업데이트 (독립적 기능 분리: 1.스캔 -> 2.장르추론 / 3.정규화 -> 4.실행)"""
         if not hasattr(self, 'btn_genre') or not hasattr(self, 'btn_normalize') or not hasattr(self, 'btn_execute'): 
@@ -1738,29 +1798,22 @@ class WNAPMainWindow(ctk.CTk):
 
         # 1단계(스캔) 완료 -> 2단계(장르 추론) 및 3단계(파일명 정규화) 활성화
         # (장르 추론 없이도 기본 정규화 미리보기가 가능하도록 독립성 보장)
-        if self.step_folder_done:
-            self.btn_genre.configure(state="normal")
-            self.btn_normalize.configure(state="normal")
-        else:
-            self.btn_genre.configure(state="disabled")
-            self.btn_normalize.configure(state="disabled")
+        stage2_state = "normal" if self.step_folder_done else "disabled"
+        self._set_button_state(self.btn_genre, stage2_state)
+        self._set_button_state(self.btn_normalize, stage2_state)
             
         # 3단계(파일명 정규화 미리보기) 완료 -> 4단계(정규화 실행) 및 [소스에 즉시 반영] 활성화
-        if self.step_normalize_done:
-            self.btn_execute.configure(state="normal")
-            if hasattr(self, 'btn_apply_source'):
-                self.btn_apply_source.configure(state="normal")
-        else:
-            self.btn_execute.configure(state="disabled")
-            if hasattr(self, 'btn_apply_source'):
-                self.btn_apply_source.configure(state="disabled")
+        stage4_state = "normal" if self.step_normalize_done else "disabled"
+        self._set_button_state(self.btn_execute, stage4_state)
+        if hasattr(self, 'btn_apply_source'):
+            self._set_button_state(self.btn_apply_source, stage4_state)
 
         # 결과가 1건 이상 있으면 CSV 저장 및 피드백 복사 버튼 활성화
         export_state = "normal" if getattr(self, 'tasks_cache', None) else "disabled"
         if hasattr(self, 'save_csv_btn'):
-            self.save_csv_btn.configure(state=export_state)
+            self._set_button_state(self.save_csv_btn, export_state)
         if hasattr(self, 'copy_feedback_btn'):
-            self.copy_feedback_btn.configure(state=export_state)
+            self._set_button_state(self.copy_feedback_btn, export_state)
 
     # ========================================================================
     # 버튼 핸들러 (독립적 기능 분리 파이프라인)
@@ -2183,7 +2236,7 @@ class WNAPMainWindow(ctk.CTk):
         """UI 활성화/비활성화"""
         state = "normal" if enabled else "disabled"
         for widget in self.disable_on_run:
-            widget.configure(state=state)
+            self._set_button_state(widget, state)
         # 상태에 따른 버튼 재조정은 _finish_task에서 _update_button_states 호출로 처리
 
     def get_config(self) -> PipelineConfig:
