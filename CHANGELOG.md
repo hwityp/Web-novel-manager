@@ -5,6 +5,19 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.0.0/)를 따르며,
 버전 관리는 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다.
 
+## [v1.3.74] - 2026-11-29
+
+### Fixed & Improved
+
+- **장르 추론 오분류 4건 추가 수정 (`core/utils/chinese_phonetic_analyzer.py`, `core/adapters/genre_classifier_adapter.py`, `core/utils/novel_trait_extractor.py`):**
+  - `퇴마`, `오컬트`를 `AMBIGUOUS_KR_KEYWORDS`에 추가해 국내 소설(`퇴마사는 절대 암컷이 되지 않는다` 등)이 `음독분석기`에서 `공포`로 조기 단락되지 않고 플랫폼 검색을 거치도록 개선.
+  - `_apply_origin_specific_rules()`에서 `군림`을 원문 정확 매칭으로 제한해 `폭군님`과의 음운 충돌로 인한 `무협` 고정 버그 해소(`폭군님의 사랑을 응원했는데요` → `로판`).
+  - `헌터x헌터` 원작 팬덤을 `title_fandom_hints`에 추가해 `[헌터x헌터 패러디]`로 통합 표기.
+  - `대공/공작/황녀/영애` + `메이드/시녀/애착/집착` 조합의 `판타지` → `로판` 교정 보강(`흑묘 대공의 애착 메이드`).
+- **GUI 파일명 수동 편집 시 장르 자동 동기화 (`gui/main_window.py`):**
+  - 정규화 파일명 편집 시 선두 `[장르]`를 변경하면 테이블의 `Genre` 컬럼과 상단 통계도 자동 동기화되도록 개선.
+  - 회귀 테스트 160개 전 항목 통과.
+
 ## [v1.3.73] - 2026-11-29
 
 ### Improved

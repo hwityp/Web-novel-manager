@@ -2303,6 +2303,14 @@ class WNAPMainWindow(ctk.CTk):
         if new_val and new_val != current_val:
             task.metadata['normalized_name'] = new_val
             task.metadata['user_edited'] = True
+            # 수동 편집한 파일명 선두에 [장르] 브래킷이 있으면 Genre 컬럼도 자동 동기화
+            import re as _re
+            m_g = _re.match(r'^\s*\[([^\]]+)\]\s+', new_val)
+            if m_g:
+                edited_genre = m_g.group(1).strip()
+                if edited_genre and edited_genre != task.genre:
+                    task.genre = edited_genre
+                    task.metadata['genre'] = edited_genre
             self._log_to_file(f"파일명 수동 변경: {current_val} -> {new_val}")
             self._apply_table_filter()
             self._refresh_live_stage_summaries()

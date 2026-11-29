@@ -585,6 +585,7 @@ class NovelTraitExtractor:
                     ("갓 밸리", "원피스"), ("그랜드 라인", "원피스"),
                     ("실지주", "실력지상주의"), ("만위", "마블"),
                     ("발짝만큼의 거리", "해리포터"), ("닌계", "나루토"),
+                    ("헌터x헌터", "헌터x헌터"), ("헌터X헌터", "헌터x헌터"), ("헌터헌터", "헌터x헌터"),
                 ]
                 for hint_kw, norm_f in title_fandom_hints:
                     if hint_kw in sanitized_ctx:
