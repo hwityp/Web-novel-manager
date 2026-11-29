@@ -15,10 +15,10 @@
 ==============================================================================
 """
 
-__version__ = "1.3.70"
+__version__ = "1.3.71"
 RELEASE_DATE = "2026-11-29"
 
-VERSION_INFO = (1, 3, 70)
+VERSION_INFO = (1, 3, 71)
 __release_date__ = "2026-11-29"
 __author__ = "WNAP Team"
 __app_name__ = "WNAP - Web Novel Archive Pipeline"

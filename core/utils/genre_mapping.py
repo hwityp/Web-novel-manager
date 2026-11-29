@@ -200,7 +200,7 @@ class GenreMappingLoader:
             r'궁투', r'후궁', r'태의', r'칠령', r'팔령', r'지청', r'부처천월', r'교연미인', r'농부가적',
             r'수모', r'단총', r'개가', r'계모', r'반공가산', r'시천당', r'소내포', r'복보',
             r'교처', r'군관', r'극본', r'쾌천', r'리적', r'포회', r'중생', r'후비', r'독비',
-            r'녀주', r'여주', r'서녀', r'적녀', r'장공주', r'공간물자'
+            r'녀주', r'서녀', r'적녀', r'장공주', r'공간물자'
         ]
         for pat in sino_patterns:
             if re.search(pat, full_text):

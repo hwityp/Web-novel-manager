@@ -379,6 +379,18 @@ class TitleParseResult:
         # 제목 및 원문 제목 조합
         from core.utils.sino_korean_phonetics import correct_sino_korean_orthography
         title_str = correct_sino_korean_orthography(self.title)
+        # 이중 장르 브래킷 방지 (예: [패러디, 신비] [신비] 제목 -> [패러디, 신비] 제목)
+        if final_genre:
+            genre_tokens = {t.strip() for t in re.split(r'[,\s]+', clean_g) if t.strip()}
+            while True:
+                dup_br = re.match(r'^\s*[\[【［]([^\]】］]+)[\]】］]\s+(.+)$', title_str)
+                if not dup_br:
+                    break
+                br_tok = dup_br.group(1).strip()
+                if br_tok in genre_tokens or br_tok in ('퓨전역판', '역판', '신비'):
+                    title_str = dup_br.group(2).strip()
+                else:
+                    break
         if self.original_foreign_title and self.original_foreign_title not in title_str:
             sep = " " if self.has_space_before_foreign else ""
             title_str = f"{title_str}{sep}({self.original_foreign_title})"
@@ -770,6 +782,16 @@ class TitleAnchorExtractor:
         )
         # 한글 제목 끝에 공백 없이 붙은 단일 화수 + 완결 (예: '깨물어요125 完' -> '깨물어요 1-125 完', 단 '1부133 完' 등 단위 뒤는 제외)
         name = re.sub(r'(?<=[가-힣])(?<![부권편화장외])(\d{2,4})(?=\s+(?:完|완결?)(?:\s|$))', r' 1-\1', name)
+        # 구두점 직후 공백 없이 붙은 完 분리 (예: '니설저시연애유희？完' -> '니설저시연애유희？ 完')
+        name = re.sub(r'([？?!！])(完|완결?)(?=\s|$)', r'\1 \2', name)
+        # 쉼표+외전 표기 정규화 (예: '058,외14 完' -> '1-58 외전 14 完')
+        name = re.sub(
+            r'(?<=\s)0*(\d{1,4})\s*,\s*(외(?:전)?\s*\d+(?:\s*[-~]\s*\d+)?)',
+            lambda m: f"1-{int(m.group(1))} {re.sub(r'^외(?=\s|\d)', '외전 ', m.group(2)).strip()}",
+            name
+        )
+        # '외전' 오타 '왼전' 정규화 (예: '120 完 왼전 1-9 完' -> '120 完 외전 1-9 完')
+        name = re.sub(r'(?<=\s)왼전(?=\s*\d|\s*완|\s*完|$)', '외전', name)
 
         # '장르[저자]제목[범위]완결' 형식 전처리 (예: 로19[우아진]연인 교환[1-71외1-10]완결, BL19[짭짭이]...[1-141]완결)
         compact_author_match = re.match(
@@ -834,13 +856,13 @@ class TitleAnchorExtractor:
         META_TAG_KEYWORDS = [
             'AI번역', '기계번역', '손번역', '번역', '텍본', '소설', '웹소설',
             '패러디', '언정', '선협', '무협', '신무협', '퓨전무협', '전통무협', '현판', '로판', '겜판', '판타지', '퓨판', 'SF', '역사', '스포츠', '공포', '미스터리', '밀리터리',
-            '대체역사', '아포칼립스', '게임', '괴담', '사펑', '시뮬', '전문가',
+            '대체역사', '퓨전역판', '역판', '아포칼립스', '게임', '괴담', '사펑', '시뮬', '전문가',
             '시스템', '연대', '연대물', '사합원', '4합원', '四合院', '궁투', '궁정', '빙의', '책빙의', '공간', '농촌', '말세', '종말',
             '여주', '남주', '하렘', '역하렘', '女主', '男主', '后宫',
             '재테크', '가족', '육아', '이세계', '군사', '첩보', '로맨스', '코미디', '힐링', '일상',
             '학원', '생존', '착각', '방송', '헌터', '던전', '요리', '단총', '복보',
             '해리포터', '나루토', '원피스', '드래곤볼', '포켓몬스터', '포켓몬', '코난', '명탐정 코난', '명탐정코난',
-            '주술회전', '귀멸의 칼날', '마블', 'DC', '투라대륙', '투라', '블리치', '신비의 제왕', '완미세계', '삼국지', '미드',
+            '주술회전', '귀멸의 칼날', '마블', 'DC', '투라대륙', '투라', '블리치', '신비의 제왕', '신비', '완미세계', '삼국지', '미드',
             '붕괴-스타레일', '붕괴: 스타레일', '붕괴스타레일', '스타레일', '붕괴 스타레일',
             'LOL', '금서', '동방', '실지주', '워해머', '워헤머', '크로우즈', '홍루몽', '원신', '건담',
             '소녀전선', '뱅드림', '원펀맨', '페어리테일', '엘든링', '명일방주', '천룡팔부', '타입문', '탄서성공',
@@ -859,8 +881,11 @@ class TitleAnchorExtractor:
             if not rest_after:
                 break
             from core.utils.novel_trait_extractor import NovelTraitExtractor
-            is_meta = any(kw in bracket_content for kw in META_TAG_KEYWORDS) or (
-                NovelTraitExtractor.extract_from_annotations(prefix_bracket.group(0)) is not None
+            extracted_genre_tokens = {t.strip() for t in re.split(r'[,\s]+', genre) if t.strip()} if genre else set()
+            is_meta = (
+                any(kw in bracket_content for kw in META_TAG_KEYWORDS)
+                or bracket_content in extracted_genre_tokens
+                or (NovelTraitExtractor.extract_from_annotations(prefix_bracket.group(0)) is not None)
             )
             if is_meta or ',' in bracket_content:
                 if not genre:
