@@ -754,6 +754,14 @@ class TitleAnchorExtractor:
         # [0.1] 해시태그 패턴 제거 (#패러디, #해리포터, #명탐정 코난, #붕괴-스타레일 등)
         name = re.sub(r'#([가-힣a-zA-Z0-9_:\-·]+(?:\s+(?!\d+|완결?|完|외전|후기|에필)[가-힣a-zA-Z0-9_:\-·]+)*)', '', name)
 
+        # [0.2] 파일명 끝의 ' 19' 성인 등급 마커 감지 -> '(19N)' 정규화
+        # 단, '제목 19.txt'(19화)나 '외전 19.txt'와 구분하기 위해 앞에 범위/화수/완결/괄호 태그가 있을 때만 변환
+        if re.search(r'(?:\d+\s*[-~]\s*\d+|\d{2,5}|完|완결?|\)|\])\s+19\s*$', name):
+            if not re.search(r'(?:외전|외|에필|에필로그|후기|\d+부)\s+19\s*$', name):
+                name = re.sub(r'\s+19\s*$', '', name)
+                if not edition_info:
+                    edition_info = '(19N)'
+
         # 노이즈 패턴 제거
         name = self.noise_pattern.sub('', name)
 

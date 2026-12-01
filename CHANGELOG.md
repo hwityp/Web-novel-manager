@@ -5,6 +5,14 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.0.0/)를 따르며,
 버전 관리는 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다.
 
+## [v1.3.76] - 2026-12-02
+
+### Improved
+
+- **파일명 끝 `공백+19` 성인 마커 → 범위 앞 `(19N)` 정규화 (`core/title_anchor_extractor.py`):**
+  - `동관애정고사 1-65 (AI번역) 19.txt` → `동관애정고사 (19N) 1-65.txt`, `주지육림 770 (AI번역) 19.txt` → `주지육림 (19N) 1-770.txt`, `불괴 1-60 完 (AI번역) 19.txt` → `불괴 (19N) 1-60 (완).txt` 등 파일명 끝의 ` 19`를 `(19N)` 판본 표기로 변환해 범위 앞에 배치.
+  - 단순 19화(`소설제목 19.txt`) 및 외전/부 번호(`외전 19`) 오변환 방지 가드 포함.
+
 ## [v1.3.75] - 2026-11-29
 
 ### Fixed & Improved
