@@ -5,6 +5,22 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.0.0/)를 따르며,
 버전 관리는 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다.
 
+## [v1.3.77] - 2026-12-03
+
+### Fixed & Improved
+
+- **짧은 `(AI번역)` 제목 원산지 판별 보강 (`core/utils/novel_origin_detector.py`):**
+  - `(AI번역)` 마커 + 일본어 시그널 부재 + 2~6자 무공백 한글 제목(`소요정`, `야화`, `황혼분계`, `환욕`, `봉려강산`)을 `CN` / `is_foreign=True`로 판별해 국내 동명작(리디북스·네이버시리즈) 및 문화재 문서 오매칭 경로를 차단.
+  - 번역 마커가 감지된 `UNKNOWN` 케이스도 `is_foreign=True`를 유지하도록 보완.
+- **스니펫 오염 차단 — 디시 갤러리명 & 나무위키 비소설 문서 (`modules/classifier/src/core/naver_genre_extractor_v4.py`):**
+  - `_extract_from_snippets()`에서 장르 키워드 검사 전 `무협갤`, `선협갤`, `마이너 갤러리` 등 갤러리 명칭을 먼저 제거해 `무협갤` 언급만으로 `무협`으로 오판되는 현상(`데스스트록`, `황혼분계`) 차단.
+  - `namu.wiki` 스니펫은 소설 문맥 키워드(`웹소설`/`소설`/`연재`/`작가` 등)가 있을 때만 채택하도록 제한해 문화재(`소요정`) 오매칭 방지.
+- **음독 분석기 오탐 제거 및 신규 팬덤·메타태그·가드레일 보강 (`core/utils/chinese_phonetic_analyzer.py`, `core/title_anchor_extractor.py`, `core/utils/novel_trait_extractor.py`, `core/adapters/genre_classifier_adapter.py`):**
+  - `영단`을 `EXACT_ONLY_KEYWORDS`에 추가해 `칠령단총`(`령단`→`영단`) 선협 오탐 제거.
+  - `[라노벨]`, `[라이트노벨]`, `[레지던트이블]`, `[사키]`, `[짱구는 못말려]`, `[투파창궁]` 메타태그 및 패러디 팬덤 추가, `황혼분계`(`공포, 괴담`), `데스스트록`(`다중 패러디`), `소요정`/`봉려강산`/`야화`/`환욕`(`언정`), `화풍부대적차원지의`(`퓨판`), `개국점만전구천부`(`현판`) 가드레일 및 검색어 선행 닉네임 대괄호(`[짱끼뚤래]` 등) 제거.
+  - `(AI번역)`/`CN` 본문헤더의 `역사`+현대 태그(`학원`/`일상`) 오매핑 교정 추가.
+  - 로컬 회귀 테스트 162개 전 항목 통과.
+
 ## [v1.3.76] - 2026-12-02
 
 ### Improved

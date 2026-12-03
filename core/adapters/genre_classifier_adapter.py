@@ -362,6 +362,14 @@ class GenreClassifierAdapter:
                 mapped_genre = base_primary_genre
             else:
                 mapped_genre = self._apply_origin_specific_rules(mapped_genre, task, raw_text)
+                # 본문헤더에서 '역사'가 추출됐더라도 (AI번역)/CN + 현대 특성(학원/일상/현대)이 감지되고
+                # 실제 시대극/역사 태그가 없으면 언정/현판으로 교정 (예: '환욕 1-108 完 (AI번역) 19')
+                if mapped_genre == '역사' and (origin_res.country == 'CN' or 'AI번역' in raw_text):
+                    hdr_tags_str = " ".join(header_result.get('tags', []))
+                    has_modern_hdr = any(mk in hdr_tags_str for mk in ('학원', '일상', '현대', '도시', '캠퍼스', '로맨스'))
+                    has_hist_hdr = any(hk in f"{raw_text} {hdr_tags_str}" for hk in ('삼국', '대명', '만명', '청나라', '조선', '고려', '황제', '왕조', '전쟁', '첩보', '대체역사'))
+                    if has_modern_hdr and not has_hist_hdr:
+                        mapped_genre = '언정' if (task.edition_info == '(19N)' or any(rk in hdr_tags_str for rk in ('로맨스', '언정', '순애', '학원', '일상'))) else '현판'
             if mapped_genre in ('', '미분류', '소설'):
                 header_result = None
         if header_result:
@@ -666,7 +674,8 @@ class GenreClassifierAdapter:
                         '워해머', '원신', '던만추', '블랙클로버', '엘든링', '오버로드', '이누야샤', '이토준지', '캄피오네',
                         '타입문', '페어리테일', '테니스의 왕자', '실력지상주의', '어과초', '뱅드림', '포켓몬', '나루토',
                         '원피스', '블리치', '주술회전', '귀멸의 칼날', '드래곤볼', '투라대륙', '두라지', '몬스터 헌터', '괴렵',
-                        '헌터x헌터', '헌터X헌터', '헌터헌터'
+                        '헌터x헌터', '헌터X헌터', '헌터헌터',
+                        '레지던트이블', '레지던트 이블', '바이오하자드', '짱구는 못말려', '납필소신', '투파창궁', '두파창궁'
                     ]:
                         return {
                             'genre': '패러디',
@@ -741,7 +750,8 @@ class GenreClassifierAdapter:
         - KR / UNKNOWN (국내 소설): Naver 우선 -> Google 폴백
         """
         try:
-            search_title = f"{title} {author}" if author else title
+            clean_search_base = re.sub(r'^\s*[\[【［][^\]】］]{1,15}[\]】］]\s*', '', title).strip() or title
+            search_title = f"{clean_search_base} {author}" if author else clean_search_base
             has_japanese = country == 'JP' or any(char in search_title for char in ['の', 'は', '를', '에', '～', '・']) or bool(re.search(r'[぀-ゟ゠-ヿ]', f"{search_title} {original_foreign_title} {phonetic_title}"))
             has_chinese = country == 'CN' or bool(re.search(r'[一-鿿]', f"{search_title} {original_foreign_title}")) or bool(phonetic_title)
 
@@ -1054,13 +1064,22 @@ class GenreClassifierAdapter:
                 if any(kw in full_ctx for kw in ['소설 속', '엑스트라', '헌터']):
                     return '퓨판'
 
-        # 패러디 보장 (신비의 제왕 / 서브컬처 동인 / 투라대륙 본체종 / 몬헌 / 왕좌의게임 / 타입문 / 코난 / 해리포터)
+        # 패러디 보장 (신비의 제왕 / 서브컬처 동인 / 투라대륙 본체종 / 몬헌 / 왕좌의게임 / 타입문 / 코난 / 해리포터 / 다중 패러디)
         if ctx_match([
             '새로운 흑황제', '흑황제의 강림', '치신세계', '궤비：치신세계', '궤비:치신세계', '두라지', '두라', '斗罗',
             '베이커가', '사신은 순애', '인재탄서', '탄서', '진흥본체종', '본체종',
-            '괴렵', '화룡유특성', '권유', '위새리사', '삼두룡', '항종', '타입문', '커쉐', '발짝만큼의 거리', '발짝만큼'
+            '괴렵', '화룡유특성', '권유', '위새리사', '삼두룡', '항종', '타입문', '커쉐', '발짝만큼의 거리', '발짝만큼',
+            '데스스트록', '투파창궁', '두파창궁', '납필소신', '짱구는 못말려', '레지던트이블', '바이오하자드'
         ]):
             return '패러디'
+
+        # 공포/괴담 보장 (황혼분계 등)
+        if ctx_match(['황혼분계']):
+            return '공포'
+
+        # 퓨판 보장 (화풍부대적차원지의 등: '부대'로 인한 역사 오탐 차단)
+        if ctx_match(['화풍부대적차원지의', '화풍부대']):
+            return '퓨판'
 
         # 역사 보장 (삼국지/초한지/만명/장안/대체역사 만반도/출룡/포화호선/명령여징복)
         if ctx_match(['촉한지장가한', '초한지', '대진제국', '장안호', '활재만명', '만명', '장안', '판도충', '만반도', '출룡', '포화호선', '첩영', '명령여징복', '화의금화']):
@@ -1068,11 +1087,17 @@ class GenreClassifierAdapter:
         if '촉한' in full_ctx and mapped_genre in ['무협', '판타지', '미분류']:
             return '역사'
 
-        # 언정 보장 (중국 여성향 번역/음독/쾌천/표고양/금욕불자/통고금/허니만장)
+        # 언정 보장 (중국 여성향 번역/음독/쾌천/표고양/금욕불자/통고금/허니만장/단총/맹와/봉려강산/소요정)
         if ctx_match([
             '중생후왕비함어료', '중생후왕비', '함어료', '농가소복녀', '소복녀', '70년대로 천월', '일품용화', '용화', '제일교',
-            '쾌천', '표고양', '금욕불자', '앵앵괴', '소조종', '초시통고금', '허니만장광망호', '허니만장', '첨우야', '여배각성후', '여배'
+            '쾌천', '표고양', '금욕불자', '앵앵괴', '소조종', '초시통고금', '허니만장광망호', '허니만장', '첨우야', '여배각성후', '여배',
+            '칠령단총', '맹와', '포대퇴', '봉려강산', '소요정'
         ]):
+            return '언정'
+        if (origin == 'CN' or 'AI번역' in full_ctx) and any(
+            re.search(rf'(?:^|[\s\[\(]){short_t}(?:[\s\d\-\~\(\[\.\,完완]|$)', full_ctx)
+            for short_t in ('야화', '환욕')
+        ):
             return '언정'
 
         # 겜판 보장
@@ -1088,7 +1113,7 @@ class GenreClassifierAdapter:
             '대치동 클래스', '대치동', '다차원 파견 회사', '파견 회사', '수많은 세계, 쉐임리스', '쉐임리스부터 시작한다', '수많은 세계',
             '시간을 가르는 나의 정체성', '생활계', '생활계직업', '속성점', '일근육', '인재동경', '전민령주', '전민진화', '전직법사', '저정류', '종예',
             '제천', '종극화력', '중회', '중회1980', '중회1981', '소주를 부르는 횟집', '목표는 엔딩 요정', '엔딩 요정', '데드 엔드', '반격',
-            '금점층대보', '호림원', '호림', '장악최면지력', '최면지력', '초가전', '령원구', '항도1980', '항도', '화오：', '화오:종', '환불기방대', '매방료', '회당07', '회당', '학신전'
+            '금점층대보', '호림원', '호림', '장악최면지력', '최면지력', '초가전', '령원구', '항도1980', '항도', '화오：', '화오:종', '환불기방대', '매방료', '회당07', '회당', '학신전', '개국점만전구천부'
         ]):
             return '현판'
         

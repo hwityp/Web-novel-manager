@@ -1092,10 +1092,25 @@ class NaverGenreExtractorV4:
                 has_platform_kw = any(kw in clean_text for kw in kw_list)
                 if not (has_platform_url or has_platform_kw):
                     continue
+
+                # 나무위키(namu.wiki)는 문화재·역사·인물 등 비소설 문서 오매칭 방지를 위해 소설 문맥 필수
+                if platform_key == 'namu':
+                    if not any(nk in clean_text for nk in (
+                        '웹소설', '소설', '연재', '작가', '라이트노벨', '라노벨',
+                        '문피아', '노벨피아', '조아라', '카카오페이지', '네이버시리즈', '리디북스', '치뎬', '진장'
+                    )):
+                        continue
+
+                # 디시인사이드 등 커뮤니티 갤러리명('무협갤', '선협갤' 등) 자체가 장르 키워드로 오탐되는 현상 차단
+                genre_search_text = re.sub(
+                    r'(?:무협|선협|판타지|현판|로판|대체역사|역사|장르소설|장마|웹소설|라이트노벨|라노벨|패러디)\s*(?:마이너\s*)?갤(?:러리)?',
+                    ' ',
+                    clean_text
+                )
                 
                 if has_platform_kw or has_platform_url:
                     for g_kw, target_g in genre_keyword_map:
-                        if g_kw in clean_text:
+                        if g_kw in genre_search_text:
                             mapped_genre = self.genre_mapping.get(target_g, target_g)
                             remapped = self._remap_genre_by_keywords(mapped_genre, title)
                             

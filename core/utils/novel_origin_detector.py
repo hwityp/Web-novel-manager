@@ -684,6 +684,9 @@ class NovelOriginDetector:
                 elif has_jp_tilde or has_jp_sentence:
                     jp_score += 50
                     reasons.append("번역 소설 내 일본 라노벨 서식 단서 감지")
+                elif not is_spaced and 2 <= korean_len <= 6 and jp_score == 0:
+                    cn_score += 45
+                    reasons.append(f"번역 마커 + 무공백 단문({korean_len}자) 한자어형 제목 (중국 번역작 추정)")
                 else:
                     cn_score += 20
                     jp_score += 20
@@ -776,7 +779,7 @@ class NovelOriginDetector:
             else:
                 result.country = "UNKNOWN"
                 result.confidence = "none"
-                result.is_foreign = False
+                result.is_foreign = bool(has_translation_tag)
 
         result.reasons = reasons
         return result
