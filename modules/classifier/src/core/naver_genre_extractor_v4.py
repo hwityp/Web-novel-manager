@@ -862,6 +862,9 @@ class NaverGenreExtractorV4:
                     self._log(f"  [최종선택] {extractor.platform_name}: {result['genre']}")
                     print()
                     return result
+                if hyunpan_result and result['genre'] != '스포츠':
+                    self._log(f"  [{extractor.platform_name}] '{result['genre']}' (스포츠 아님) → 기존 '현판' 유지")
+                    continue
                 
                 # 판타지 세분화 체크 중이고 역사/겜판/퓨판/스포츠를 발견한 경우
                 if fantasy_result and result['genre'] in ['역사', '겜판', '퓨판', '스포츠']:

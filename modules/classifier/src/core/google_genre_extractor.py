@@ -211,6 +211,9 @@ class GoogleGenreExtractor:
         if len(clean_target) >= 6:
             subparts.append(clean_target[:5])
 
+        relevant_snippets = []
+        official_snippets = []
+
         for item in items:
             title = item.get('title', '')
             snippet = item.get('snippet', '')
@@ -282,23 +285,32 @@ class GoogleGenreExtractor:
                         self.logger.debug(f"Foreign extractor direct error: {fe}")
 
             # [국내 웹소설 주요 플랫폼 스니펫/링크 정밀 분석]
+            item_official_hit = False
             if 'series.naver.com' in link:
                 for h_tag, g_name in [('#현판', '현대판타지'), ('#판타지', '판타지'), ('#무협', '무협'), ('#정통무협', '무협'), ('#로판', '로맨스판타지'), ('#퓨판', '퓨전판타지'), ('#대체역사', '대체역사'), ('#스포츠', '스포츠')]:
                     if h_tag in snippet or h_tag in title:
                         found_genres.extend([g_name, g_name, g_name])
                         official_genres.append(g_name)
+                        item_official_hit = True
 
             if 'munpia.com' in link:
                 for m_tag, g_name in [('현대판타지', '현대판타지'), ('판타지', '판타지'), ('무협', '무협'), ('로맨스판타지', '로맨스판타지'), ('퓨전판타지', '퓨전판타지'), ('대체역사', '대체역사'), ('스포츠', '스포츠')]:
                     if re.search(rf'(?:완결|연재)\.\s*{m_tag}', snippet) or f'. {m_tag}.' in snippet or f'. {m_tag} ' in snippet:
                         found_genres.extend([g_name, g_name, g_name])
                         official_genres.append(g_name)
+                        item_official_hit = True
 
             if 'ridibooks.com' in link:
                 for r_tag, g_name in [('퓨전 판타지', '퓨전판타지'), ('현대 판타지', '현대판타지'), ('무협 소설', '무협'), ('로맨스판타지', '로맨스판타지'), ('판타지 웹소설', '판타지'), ('판타지 e북', '판타지')]:
                     if r_tag in title or r_tag in snippet:
                         found_genres.extend([g_name, g_name, g_name])
                         official_genres.append(g_name)
+                        item_official_hit = True
+
+            if item_official_hit and is_title_relevant:
+                official_snippets.append(f"{title} {snippet}")
+            elif is_title_relevant:
+                relevant_snippets.append(f"{title} {snippet}")
 
             # 1차: 일반 스니펫 분석
             text = f"{title} {snippet}"
@@ -312,7 +324,8 @@ class GoogleGenreExtractor:
             
             all_found_genres.extend(found_genres)
         
-        combined_snippets = " ".join([f"{item.get('title', '')} {item.get('snippet', '')}" for item in items])
+        # 관련성 검증을 통과한 공식/상위 스니펫만 제한적으로 병합 (타 작품 추천/블로그 목록 오염 차단)
+        combined_snippets = " ".join(official_snippets[:2] if official_snippets else relevant_snippets[:2])
         
         if official_genres:
             best_genre, score = self._resolve_genre_priority(official_genres, country=country)

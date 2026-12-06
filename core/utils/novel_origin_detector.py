@@ -569,8 +569,13 @@ class NovelOriginDetector:
                     jp_score += 70
                     reasons.append(f"띄어쓰기 없는 장문({korean_len}자) 일본 한자 독음 직역 제목 감지: '{korean_only}'")
                 else:
-                    cn_score += 45
-                    reasons.append(f"띄어쓰기 없는 장문({korean_len}자) 한자 독음형 제목 감지")
+                    # 한국어 고유 조사/어미('를보는', '투자자', '되었다' 등)가 포함된 무공백 한국 제목은 CN 오판 방지
+                    if re.search(r'(?:을|를|은|는|이|가)(?:보는|먹는|쓰는|하는|되는|된|찾는|지키는)|투자자|생존기|공략법|전설이', korean_only):
+                        kr_score += 30
+                        reasons.append(f"무공백 한국어 조사/어미 제목 감지: '{korean_only}'")
+                    else:
+                        cn_score += 45
+                        reasons.append(f"띄어쓰기 없는 장문({korean_len}자) 한자 독음형 제목 감지")
             elif korean_len >= 3:
                 # 3~6자의 무공백 제목: 중국/일본 특유의 음독 어휘가 있을 때만 가산 (한국 무협/판타지 오탐 방지)
                 if cls.CN_PHONETIC_GRAMMAR_REGEX.search(korean_only):

@@ -5,6 +5,21 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.0.0/)를 따르며,
 버전 관리는 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다.
 
+## [v1.3.78] - 2026-12-07
+
+### Fixed & Improved
+
+- **Google 검색 스니펫 오염으로 인한 엉뚱한 부가 장르 부착 차단 (`modules/classifier/src/core/google_genre_extractor.py`, `core/utils/novel_trait_extractor.py`):**
+  - Google 검색 결과 전체(타 작품 추천 블로그·리뷰 포함)를 무분별하게 병합하던 `combined_snippets`를 관련성 검증을 통과한 공식/상위 스니펫 최대 2개로 제한.
+  - `농촌`의 한국어 일반어 오탐 패턴(`종전`) 및 `일상`의 범용 패턴(`평범`, `일자`) 제거, 스니펫 오염 취약 특성(`농촌`, `종말`, `괴담`, `군사`, `재테크`, `가족`, `헌터`, `코미디`, `일상` 등)은 제목과 공식 웹 태그에서만 추출하도록 제한 (`천마를 연기하다`, `대마법사의 멸망 공략법`, `무당집 막내아들이 신점을 잘봄`, `얼굴 천재 아역이 연기를 잘함`, `망한 기업 경영했더니 돈이 미쳐 날뛴다`, `불사조의 정원` 오염 해소).
+- **네이버시리즈 `#현판` 조아라 덮어쓰기 버그 수정 및 포괄 `판타지` Google 세분화 (`modules/classifier/src/core/naver_genre_extractor_v4.py`, `core/adapters/genre_classifier_adapter.py`):**
+  - 네이버시리즈 `#현판` 추출 후 스포츠 여부 확인 중 타 플랫폼(조아라 등)이 `스포츠`가 아닌 `판타지`를 반환하면 기존 `현판`을 덮어쓰던 버그 수정 (`얼굴 천재 안무가가 되었다`, `취사병 전설이 되다`).
+  - 네이버시리즈 포괄 `판타지` 결과에 대해 Google 공식 세분화(`겜판`/`퓨판`/`역사`/`현판`/`스포츠`)를 교차 확인하고 `힐통령`(`겜판`), `이과장`/`안무가`/`취사병`/`투자자`/`무당집`(`현판`) 가드레일 보강.
+- **업로더 태그·원산지·패러디 팬덤·테스트 임시파일 정리 보강 (`core/title_anchor_extractor.py`, `core/utils/novel_origin_detector.py`, `core/utils/chinese_phonetic_analyzer.py`, `pytest.ini`):**
+  - `[천탕단]`, `[짱끼뚤래]` 업로더 태그 제거, 무공백 한국어 조사 제목(`미래를보는투자자`) `CN` 오판 차단, `공략` 음독분석기 국내작 오탐 차단.
+  - `록스해적단` → `원피스 패러디`, `왕좌의 게임`/`아에곤` → `왕좌의 게임 패러디` 분리.
+  - `pytest.ini`에 `tmp_path_retention_count = 0`, `tmp_path_retention_policy = none` 설정 추가 및 회귀 테스트 163개 전 항목 통과.
+
 ## [v1.3.77] - 2026-12-03
 
 ### Fixed & Improved

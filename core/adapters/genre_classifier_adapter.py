@@ -902,12 +902,17 @@ class GenreClassifierAdapter:
                     except Exception:
                         pass
                 
-                # 커뮤니티 소스 필터링 및 Google 공식 확인
+                # 커뮤니티 소스 필터링 및 포괄 장르('판타지') Google 공식 세분화 확인
                 is_community_source = bool(result and any(s in result.get('source', '').lower() for s in ['소설넷', 'novelnet', 'webtoon', 'mrblue']))
-                if is_community_source and self._google_extractor:
+                is_generic_fantasy = bool(result and result.get('genre') == '판타지' and '네이버시리즈' in result.get('source', ''))
+                if (is_community_source or is_generic_fantasy) and self._google_extractor:
                     google_res = self._google_extractor.extract_genre(search_title, country=country)
                     if google_res and google_res.get('genre') and google_res.get('genre') != '미분류':
-                        if google_res.get('source', '').startswith('Google_Official') or google_res.get('confidence', 0) >= result.get('confidence', 0):
+                        if is_generic_fantasy:
+                            if google_res.get('genre') in ('겜판', '게임판타지', '퓨판', '퓨전판타지', '역사', '대체역사', '현판', '현대판타지', '스포츠'):
+                                self.logger.info(f"  [포괄 판타지 세분화] 네이버시리즈('판타지') → Google('{google_res['genre']}') 채택")
+                                result = google_res
+                        elif google_res.get('source', '').startswith('Google_Official') or google_res.get('confidence', 0) >= result.get('confidence', 0):
                             self.logger.info(f"  [공식 플랫폼 우선] 커뮤니티('{result['genre']}') 대신 Google 공식 플랫폼 장르('{google_res['genre']}') 채택")
                             result = google_res
 
@@ -1012,9 +1017,10 @@ class GenreClassifierAdapter:
         if any(mk in full_ctx for mk in [
             '코인', '로또', '천재배우', '아이돌', '스캔들 메이커', '감정사',
             '협회 직원', '진짜 사나이', '주식', '유튜버', '스트리머', '변호사', '한의사', '법의학',
-            '증권사', '공학자', '위작 화가', '진품 감정', '신점 스트리밍', '방구석 무당'
+            '증권사', '공학자', '위작 화가', '진품 감정', '신점 스트리밍', '방구석 무당',
+            '이과장', '신입사원', '회사원', '안무가', '취사병', '투자자', '무당집'
         ]) or re.search(r'(?:^|\s)검사\s+[가-힣]{2,4}', full_ctx):
-            if mapped_genre in ('판타지', '무협', '선협', '언정', '스포츠', '공포', '미분류'):
+            if mapped_genre in ('판타지', '퓨판', '무협', '선협', '언정', '스포츠', '공포', '미분류'):
                 return '현판'
 
         # 로판 제목에서 무협 오분류 차단 (예: '황녀가 정체를 숨겼는데 남친만 그걸 몰라', '폭군님의 사랑을 응원했는데요')
@@ -1036,9 +1042,9 @@ class GenreClassifierAdapter:
             if not any(hk in full_ctx for hk in ('삼국지', '조선', '고려', '제국', '왕조', '대체역사')):
                 return '현판'
 
-        # 게임판타지 제목 가드레일 (예: '디펜스 게임의 폭군이 되었다'에서 '폭군'으로 인한 로판 오탐 차단)
-        if any(gk in full_ctx for gk in ('디펜스 게임', '게임의 폭군', '게임 속')) and task.metadata.get('base_primary_genre') not in ('로판', '언정', '패러디'):
-            if mapped_genre in ('로판', '무협', '선협', '역사', '스포츠', '미분류'):
+        # 게임판타지 제목 가드레일 (예: '디펜스 게임의 폭군이 되었다', '힐통령 - 태양의 사제')
+        if any(gk in full_ctx for gk in ('디펜스 게임', '게임의 폭군', '게임 속', '힐통령')) and task.metadata.get('base_primary_genre') not in ('로판', '언정', '패러디'):
+            if mapped_genre in ('판타지', '로판', '무협', '선협', '역사', '스포츠', '미분류'):
                 return '겜판'
 
         # 무협 보장 ('군림'은 '폭군님' 음운 충돌 방지를 위해 원문 정확 매칭만 허용)

@@ -492,6 +492,8 @@ class TitleAnchorExtractor:
     # 플랫폼/번역자 태그 패턴 (제거 대상, 전각 괄호 지원)
     PLATFORM_TAG_PATTERNS = [
         r'\[임아소\]',
+        r'\[천탕단\]',
+        r'\[짱끼뚤래\]',
         r'\[네이버시리즈\]',
         r'\[카카오페이지\]',
         r'\[문피아\]',
