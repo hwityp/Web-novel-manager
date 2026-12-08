@@ -5,6 +5,20 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.0.0/)를 따르며,
 버전 관리는 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다.
 
+## [v1.3.79] - 2026-12-08
+
+### Fixed & Improved
+
+- **`(AI번역)` 키워드 폴백 `SF → 퓨판` 오탐 차단 및 해외 소설 선분류 보강 (`core/utils/novel_origin_detector.py`, `core/adapters/genre_classifier_adapter.py`):**
+  - `_keyword_fallback()`에서 키워드 분류 전 `(AI번역)`/`[AI번역]`/`(기계번역)`/`(손번역)`/`(번역)` 마커를 제거해 `AI(9) → SF → 퓨판` 오탐을 차단하고, 제목 단서가 없는 작품(`천제팔녀`, `풍월대륙` 등)이 정상적으로 `본문분석` 폴백까지 진입하도록 수정.
+  - `TRANSLATION_TAGS`에 `기계번역`, `손번역`, `AI 번역`(공백 포함) 및 전각 괄호 패턴 추가.
+  - `country == 'UNKNOWN'`이라도 `is_foreign=True`(번역 마커 감지)이면 국내 검색 대신 해외 검색 우선 경로(전략 B)를 타도록 보강.
+- **중생 여성향 판별 및 다중 패러디·특성 보강 (`core/utils/chinese_phonetic_analyzer.py`, `core/utils/novel_trait_extractor.py`, `core/title_anchor_extractor.py`):**
+  - `중생` 여성향 판별 목록에 `권신`, `전부`, `식부`, `낭군`, `부인`, `왕야` 추가(`여권신전부중생일상` → `언정`).
+  - `봇치 더 록` 팬덤 및 `다중세계관`/`종합세계관`/`다중차원` 마커 추가(`#패러디 #봇치 더 록 #뱅드림`, `#패러디 #다중세계관` → `다중 패러디`).
+  - `복귀영문`(`언정`), `은비사각`(`공포, 괴담`), `아부시새박정신병`(`퓨판, 사이버펑크`), `상시`(`말세`) 보강 (`차천：아왕등진몰대제지자`는 `선협` 유지).
+  - 로컬 회귀 테스트 164개 전 항목 통과.
+
 ## [v1.3.78] - 2026-12-07
 
 ### Fixed & Improved

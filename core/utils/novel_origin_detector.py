@@ -38,7 +38,7 @@ class NovelOriginDetector:
 
     # 1. 번역 마커 태그 정규식
     TRANSLATION_TAGS = re.compile(
-        r'(?:\[|\()(?:[Aa][Ii]번역|번역본?|파파고|DeepL|구글번역|원서|번역)(?:\]|\))',
+        r'(?:\[|\(|（|【|［)\s*(?:[Aa][Ii]\s*번역|기계\s*번역|손\s*번역|번역본?|파파고|DeepL|구글번역|원서|번역)\s*(?:\]|\)|）|】|］)',
         re.IGNORECASE
     )
 

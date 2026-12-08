@@ -474,7 +474,8 @@ class GenreClassifierAdapter:
                 pure_title, author, foreign_title,
                 country=origin_res.country,
                 phonetic_title=phonetic_title,
-                translated_title=translated_title
+                translated_title=translated_title,
+                is_foreign=origin_res.is_foreign
             )
         except TypeError:
             search_result = self._search_genre(pure_title, author, foreign_title)
@@ -739,21 +740,22 @@ class GenreClassifierAdapter:
         original_foreign_title: str = "",
         country: str = "UNKNOWN",
         phonetic_title: str = "",
-        translated_title: str = ""
+        translated_title: str = "",
+        is_foreign: bool = False
     ) -> Optional[Dict]:
         """
         Stage 1: 인터넷 검색으로 장르 추출 (Naver / Google / 해외플랫폼 API)
         
         국가별 플랫폼 우선순위 자동 최적화 (KR/CN/JP):
         - JP (일본 소설): Syosetu API 우선 -> Google(일본 쿼리) -> Naver(국내 정발 폴백)
-        - CN (중국 소설): Google(중국 플랫폼/원문 쿼리) -> Naver(국내 정발 폴백)
+        - CN / 해외번역(is_foreign): Google(해외 플랫폼/원문 쿼리) -> Naver(국내 정발 폴백)
         - KR / UNKNOWN (국내 소설): Naver 우선 -> Google 폴백
         """
         try:
             clean_search_base = re.sub(r'^\s*[\[【［][^\]】］]{1,15}[\]】］]\s*', '', title).strip() or title
             search_title = f"{clean_search_base} {author}" if author else clean_search_base
             has_japanese = country == 'JP' or any(char in search_title for char in ['の', 'は', '를', '에', '～', '・']) or bool(re.search(r'[぀-ゟ゠-ヿ]', f"{search_title} {original_foreign_title} {phonetic_title}"))
-            has_chinese = country == 'CN' or bool(re.search(r'[一-鿿]', f"{search_title} {original_foreign_title}")) or bool(phonetic_title)
+            has_chinese = country == 'CN' or bool(re.search(r'[一-鿿]', f"{search_title} {original_foreign_title}")) or bool(phonetic_title) or (is_foreign and not has_japanese)
 
             # =========================================================================
             # 전략 A: 일본 소설 (JP) 전용 검색 라우팅 (Syosetu API -> Google JP -> Naver)
@@ -1079,12 +1081,14 @@ class GenreClassifierAdapter:
         ]):
             return '패러디'
 
-        # 공포/괴담 보장 (황혼분계 등)
-        if ctx_match(['황혼분계']):
+        # 공포/괴담 보장 (황혼분계, 은비사각 등)
+        if ctx_match(['황혼분계', '은비사각']):
             return '공포'
 
-        # 퓨판 보장 (화풍부대적차원지의 등: '부대'로 인한 역사 오탐 차단)
-        if ctx_match(['화풍부대적차원지의', '화풍부대']):
+        # 퓨판 보장 (화풍부대적차원지의, 새박(赛博/사이버펑크) 등)
+        if ctx_match(['화풍부대적차원지의', '화풍부대', '아부시새박정신병']):
+            return '퓨판'
+        if any(sk in full_ctx for sk in ('새박', '赛博')) and mapped_genre in ('현판', '판타지', '무협', '역사', '미분류'):
             return '퓨판'
 
         # 역사 보장 (삼국지/초한지/만명/장안/대체역사 만반도/출룡/포화호선/명령여징복)
@@ -1097,7 +1101,7 @@ class GenreClassifierAdapter:
         if ctx_match([
             '중생후왕비함어료', '중생후왕비', '함어료', '농가소복녀', '소복녀', '70년대로 천월', '일품용화', '용화', '제일교',
             '쾌천', '표고양', '금욕불자', '앵앵괴', '소조종', '초시통고금', '허니만장광망호', '허니만장', '첨우야', '여배각성후', '여배',
-            '칠령단총', '맹와', '포대퇴', '봉려강산', '소요정'
+            '칠령단총', '맹와', '포대퇴', '봉려강산', '소요정', '복귀영문'
         ]):
             return '언정'
         if (origin == 'CN' or 'AI번역' in full_ctx) and any(
@@ -1446,9 +1450,17 @@ class GenreClassifierAdapter:
                 genre, confidence = _extract_reliable_kw_genre(t_res)
 
             # 순수 제목에서 미분류인 경우 원본 파일명으로 재시도
+            # 단, '(AI번역)' / '[AI번역]' / '(기계번역)' 등 번역 마커 내 'AI'가 SF->퓨판으로 오탐되지 않도록 제거
             if genre == '미분류' and raw_text and raw_text != title:
-                raw_result = self._keyword_classifier.classify_with_confidence(raw_text)
-                genre, confidence = _extract_reliable_kw_genre(raw_result)
+                cleaned_raw_for_kw = re.sub(
+                    r'(?:\[|\(|（|【|［)\s*(?:[Aa][Ii]\s*번역|기계\s*번역|손\s*번역|번역본?|파파고|DeepL|구글번역|원서|번역)\s*(?:\]|\)|）|】|］)',
+                    ' ',
+                    raw_text,
+                    flags=re.IGNORECASE
+                ).strip()
+                if cleaned_raw_for_kw:
+                    raw_result = self._keyword_classifier.classify_with_confidence(cleaned_raw_for_kw)
+                    genre, confidence = _extract_reliable_kw_genre(raw_result)
 
             # CJK 원문 제목이 있는 경우 원문 결합 텍스트로 재시도
             if genre == '미분류' and foreign_title:
