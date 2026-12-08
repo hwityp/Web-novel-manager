@@ -140,6 +140,7 @@ TOOLTIP_TEXTS = {
     "source_folder": "정리할 웹소설 파일들이 있는 폴더를 선택하세요.",
     "target_folder": "정리된 파일들이 저장될 폴더입니다.\n비워두면 소스폴더/정리완료 에 저장됩니다.",
     "manage_dict": "장르 사전 관리: 중국 웹소설 음독 패턴 및 통합 장르 키워드 사전을 최적화/동기화합니다.",
+    "organize_initial_folders": "초성 폴더 정리: 지정 폴더의 직계 파일들을 앞부분 [장르]와 공백을 제외한\n첫 글자 기준으로 9개 서브폴더(0-9, A-Z, 가나~파하)로 이동합니다.",
     "btn_folder": "1단계 [폴더 스캔]: 소스 폴더 내의 소설 파일들을 탐색하고 스캔합니다.",
     "btn_genre": "2단계 [장르 추론]: 키워드, 사전, 웹 검색을 활용하여 장르와 국적을 정밀 추론합니다. (파일명 정규화는 자동 실행되지 않음)",
     "btn_normalize": "3단계 [파일명 정규화]: 현재 장르 및 규칙을 바탕으로 정규화 파일명 미리보기를 생성합니다.",
@@ -863,6 +864,24 @@ class WNAPMainWindow(ctk.CTk):
         self.manage_dict_btn.pack(side="right", padx=(PADDING_SMALL, 0))
         self.tooltips.append(create_tooltip(self.manage_dict_btn, TOOLTIP_TEXTS["manage_dict"]))
         self.disable_on_run.append(self.manage_dict_btn)
+
+        self.organize_folders_btn = ctk.CTkButton(
+            header_frame,
+            text="📂 초성 폴더 정리",
+            font=ctk.CTkFont(family=FONT_FAMILY, size=FONT_SIZE_SMALL, weight="bold"),
+            width=128,
+            height=32,
+            corner_radius=8,
+            fg_color=THEME["accent_green"],
+            hover_color=THEME["accent_green_hover"],
+            text_color=THEME["button_text"],
+            text_color_disabled=THEME["button_text_disabled"],
+            state="normal",
+            command=self._on_organize_initial_folders_click
+        )
+        self.organize_folders_btn.pack(side="right", padx=(PADDING_SMALL, 0))
+        self.tooltips.append(create_tooltip(self.organize_folders_btn, TOOLTIP_TEXTS["organize_initial_folders"]))
+        self.disable_on_run.append(self.organize_folders_btn)
         
         self.save_csv_btn = ctk.CTkButton(
             header_frame,
@@ -1151,6 +1170,7 @@ class WNAPMainWindow(ctk.CTk):
             self.source_btn: (THEME["accent_blue"], THEME["accent_blue"]),
             self.target_btn: (THEME["accent_blue"], THEME["accent_blue"]),
             self.manage_dict_btn: (THEME["accent_blue"], THEME["accent_blue"]),
+            self.organize_folders_btn: (THEME["accent_green"], THEME["accent_green"]),
             self.save_csv_btn: (THEME["accent_gray"], THEME["accent_gray"]),
             self.copy_feedback_btn: (THEME["accent_gray"], THEME["accent_gray"]),
             self.open_folder_btn: (THEME["accent_gray"], THEME["accent_gray"]),
@@ -2544,6 +2564,123 @@ class WNAPMainWindow(ctk.CTk):
         # 원본 파일명(#2) 또는 국적(#1) 클릭 시 폴더 열기
         elif col in ("#1", "#2"):
             self._ctx_open_in_explorer()
+
+    def _on_organize_initial_folders_click(self):
+        """지정 폴더의 직계 파일을 [장르]+공백 제외 첫 글자 기준 9개 서브폴더(0-9, A-Z, 가나~파하)로 이동"""
+        if self.is_running:
+            messagebox.showwarning("경고", "현재 다른 작업이 실행 중입니다.")
+            return
+
+        # 기본 폴더: 타겟 폴더 우선, 없으면 소스 폴더
+        initial_dir = ""
+        for candidate in (self.target_entry.get().strip(), self.source_entry.get().strip()):
+            if candidate and Path(candidate).is_dir():
+                initial_dir = candidate
+                break
+
+        selected_dir = filedialog.askdirectory(
+            title="초성 서브폴더(0-9, A-Z, 가나~파하)로 정리할 폴더 선택",
+            initialdir=initial_dir or None
+        )
+        if not selected_dir:
+            return
+
+        from core.utils.initial_folder_organizer import (
+            SUBFOLDER_ORDER,
+            plan_initial_folder_moves,
+            execute_initial_folder_moves,
+        )
+
+        target_path = Path(selected_dir)
+        plan = plan_initial_folder_moves(target_path)
+
+        if plan.total_files == 0:
+            messagebox.showinfo("알림", f"선택한 폴더에 정리할 직계 파일이 없습니다.\n\n경로: {target_path}")
+            return
+
+        if plan.move_count == 0:
+            messagebox.showinfo(
+                "이동 대상 없음",
+                f"이동할 수 있는 파일이 없습니다.\n\n"
+                f"• 전체 직계 파일: {plan.total_files}개\n"
+                f"• 동명 파일 충돌(건너뜀): {plan.conflict_count}개\n"
+                f"• 매핑 불가(보류): {plan.unmapped_count}개"
+            )
+            return
+
+        # 폴더별 이동 예정 요약 메시지 구성
+        breakdown_lines = [
+            f"  • {folder}: {plan.folder_counts[folder]}개"
+            for folder in SUBFOLDER_ORDER
+            if plan.folder_counts.get(folder, 0) > 0
+        ]
+        summary_msg = (
+            f"대상 폴더: {target_path}\n\n"
+            f"총 {plan.move_count}개 파일을 각 초성 서브폴더로 이동합니다.\n"
+            f"(원본 파일명은 변경되지 않으며, 기존 파일과 충돌 시 덮어쓰지 않고 건너뜁니다.)\n\n"
+            f"[폴더별 이동 예정]\n" + "\n".join(breakdown_lines)
+        )
+        if plan.conflict_count > 0:
+            summary_msg += f"\n\n• 동명 파일 충돌 건너뜀: {plan.conflict_count}개"
+        if plan.unmapped_count > 0:
+            summary_msg += f"\n• 매핑 불가(원 위치 유지): {plan.unmapped_count}개"
+        summary_msg += "\n\n진행하시겠습니까?"
+
+        if not messagebox.askyesno("초성 폴더 정리 확인", summary_msg):
+            return
+
+        self.is_running = True
+        self._set_ui_state(False)
+        self.progress_bar.set(0)
+        self.status_label.configure(
+            text=f"📂 초성 폴더 정리 진행 중... (0/{plan.move_count})",
+            text_color=THEME["status_info"]
+        )
+
+        def _worker():
+            def _on_progress(done: int, total: int, fname: str):
+                ratio = done / total if total > 0 else 1.0
+                self.after(0, lambda r=ratio, d=done, t=total, n=fname: (
+                    self.progress_bar.set(r),
+                    self.status_label.configure(
+                        text=f"📂 초성 폴더 정리 중... ({d}/{t}) {n[:40]}",
+                        text_color=THEME["status_info"]
+                    )
+                ))
+
+            result = execute_initial_folder_moves(plan, progress_callback=_on_progress)
+
+            def _on_done():
+                self.is_running = False
+                self._set_ui_state(True)
+                self._update_button_states()
+                self.progress_bar.set(1.0)
+                self.status_label.configure(
+                    text=f"✅ 초성 폴더 정리 완료: {result.moved_count}개 이동 (충돌 {result.conflict_count} / 보류 {result.unmapped_count} / 오류 {result.error_count})",
+                    text_color=THEME["status_success"] if result.error_count == 0 else THEME["status_warning"]
+                )
+                done_lines = [
+                    f"  • {folder}: {result.folder_moved_counts[folder]}개"
+                    for folder in SUBFOLDER_ORDER
+                    if result.folder_moved_counts.get(folder, 0) > 0
+                ]
+                msg = (
+                    f"초성 폴더 정리가 완료되었습니다.\n\n"
+                    f"• 대상 폴더: {result.base_dir}\n"
+                    f"• 이동 완료: {result.moved_count}개\n"
+                    f"• 충돌 건너뜀: {result.conflict_count}개\n"
+                    f"• 매핑 불가(보류): {result.unmapped_count}개\n"
+                    f"• 오류: {result.error_count}개"
+                )
+                if done_lines:
+                    msg += "\n\n[폴더별 이동 결과]\n" + "\n".join(done_lines)
+                if result.errors:
+                    msg += "\n\n[오류 상세 (최대 5건)]\n" + "\n".join(result.errors[:5])
+                messagebox.showinfo("초성 폴더 정리 완료", msg)
+
+            self.after(0, _on_done)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
 def main():
     """GUI 애플리케이션 실행"""

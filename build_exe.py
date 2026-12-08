@@ -115,6 +115,7 @@ def build_exe(debug: bool = False):
         '--hidden-import', 'config.pipeline_config',
         '--hidden-import', 'core.utils.genre_mapping',
         '--hidden-import', 'core.utils.genre_cache',
+        '--hidden-import', 'core.utils.initial_folder_organizer',
         '--hidden-import', 'core.utils.similarity',
         '--hidden-import', 'core.utils.novel_trait_extractor',
         '--hidden-import', 'core.utils.content_header_extractor',
