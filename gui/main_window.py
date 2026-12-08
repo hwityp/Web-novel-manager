@@ -85,6 +85,7 @@ THEME = {
     "button_disabled_border": "#4B5563",
     
     # 강조 색상 (다크 테마에서 흰색 글자 대비 >= 4.8:1 보장)
+    "status_info": "#60A5FA",
     "accent_blue": "#2563EB",
     "accent_blue_hover": "#1D4ED8",
     "accent_green": "#15803D",
@@ -2671,25 +2672,37 @@ class WNAPMainWindow(ctk.CTk):
         start_ts = time.perf_counter()
 
         def _worker():
-            step_interval = 1 if plan.move_count <= 50 else max(1, plan.move_count // 40)
+            try:
+                step_interval = 1 if plan.move_count <= 50 else max(1, plan.move_count // 40)
 
-            def _on_progress(done: int, total: int, fname: str):
-                if done != total and (done % step_interval != 0):
-                    return
-                ratio = done / total if total > 0 else 1.0
-                pct = int(ratio * 100)
-                self.after(0, lambda r=ratio, d=done, t=total, p=pct, n=fname: (
-                    self.progress_bar.set(r),
-                    self.progress_label.configure(text=f"{d}/{t} ({p}%)"),
-                    self.stat_success_label.configure(text=str(d)),
-                    self.status_label.configure(
-                        text=f"📂 초성 폴더 정리 중... ({d}/{t}) {n[:40]}",
-                        text_color=THEME["status_info"]
-                    )
-                ))
+                def _on_progress(done: int, total: int, fname: str):
+                    if done != total and (done % step_interval != 0):
+                        return
+                    ratio = done / total if total > 0 else 1.0
+                    pct = int(ratio * 100)
+                    self.after(0, lambda r=ratio, d=done, t=total, p=pct, n=fname: (
+                        self.progress_bar.set(r),
+                        self.progress_label.configure(text=f"{d}/{t} ({p}%)"),
+                        self.stat_success_label.configure(text=str(d)),
+                        self.status_label.configure(
+                            text=f"📂 초성 폴더 정리 중... ({d}/{t}) {n[:40]}",
+                            text_color=THEME["status_info"]
+                        )
+                    ))
 
-            result = execute_initial_folder_moves(plan, progress_callback=_on_progress)
-            elapsed = time.perf_counter() - start_ts
+                result = execute_initial_folder_moves(plan, progress_callback=_on_progress)
+                elapsed = time.perf_counter() - start_ts
+            except Exception as err:
+                err_msg = str(err)
+                def _on_err():
+                    self.is_running = False
+                    self._set_ui_state(True)
+                    self._update_button_states()
+                    self._set_stage_status("execute", "error", f"초성정리 오류: {err_msg[:40]}")
+                    self.status_label.configure(text=f"❌ 초성 폴더 정리 오류: {err_msg}", text_color=THEME["status_error"])
+                    messagebox.showerror("초성 폴더 정리 오류", f"작업 중 오류가 발생했습니다:\n{err_msg}")
+                self.after(0, _on_err)
+                return
 
             def _on_done():
                 self.is_running = False

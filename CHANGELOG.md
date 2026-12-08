@@ -5,6 +5,15 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.0.0/)를 따르며,
 버전 관리는 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다.
 
+## [v1.3.82] - 2026-12-08
+
+### Fixed
+
+- **`📂 초성 폴더 정리` 실행 시 `THEME["status_info"]` KeyError로 이동이 시작되지 않던 버그 수정 (`gui/main_window.py`):**
+  - `THEME` 딕셔너리에 `"status_info": "#60A5FA"` 키 추가 (`0/N (0%)` 상태에서 워커 스레드 진입 전 예외가 발생해 버튼이 비활성화된 채 멈추던 문제 해소).
+  - 워커 스레드 내부 예외 발생 시 UI 상태 복구 및 오류 안내(`try/except`) 안전장치 추가.
+  - `gui/main_window.py`에서 참조하는 모든 `THEME[...]` 키 존재 여부를 검증하는 회귀 테스트 추가(42 passed).
+
 ## [v1.3.81] - 2026-12-08
 
 ### Improved
