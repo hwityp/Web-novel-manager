@@ -2629,19 +2629,59 @@ class WNAPMainWindow(ctk.CTk):
         if not messagebox.askyesno("초성 폴더 정리 확인", summary_msg):
             return
 
+        # 1. 메인 결과 테이블 및 대시보드 KPI에 사전 계획 표시
+        for row_id in self.result_tree.get_children():
+            self.result_tree.delete(row_id)
+
+        item_row_map: Dict[str, str] = {}
+        for idx, item in enumerate(plan.items):
+            folder_disp = item.target_folder or "-"
+            dest_disp = f"{item.target_folder}/{item.source.name}" if item.target_folder else "(이동 보류)"
+            if item.status == "move":
+                status_disp, row_tag = "대기", ""
+            elif item.status == "conflict":
+                status_disp, row_tag = "충돌 건너뜀", "skipped"
+            else:
+                status_disp, row_tag = "매핑 보류", "skipped"
+            row_id = self.result_tree.insert(
+                "",
+                "end",
+                values=(folder_disp, item.source.name, dest_disp, f"폴더: {folder_disp}", status_disp, "초성폴더정리"),
+                tags=(row_tag,) if row_tag else ()
+            )
+            item_row_map[item.source.name] = row_id
+
+        initial_skipped = plan.conflict_count + plan.unmapped_count
+        self.stat_total_label.configure(text=str(plan.total_files))
+        self.stat_success_label.configure(text="0")
+        self.stat_skipped_label.configure(text=str(initial_skipped))
+        self.stat_failed_label.configure(text="0")
+        self._set_stage_status("execute", "running", f"초성정리 진행 중 (0/{plan.move_count})...")
+
         self.is_running = True
         self._set_ui_state(False)
         self.progress_bar.set(0)
+        self.progress_label.configure(text=f"0/{plan.move_count} (0%)")
         self.status_label.configure(
             text=f"📂 초성 폴더 정리 진행 중... (0/{plan.move_count})",
             text_color=THEME["status_info"]
         )
 
+        import time
+        start_ts = time.perf_counter()
+
         def _worker():
+            step_interval = 1 if plan.move_count <= 50 else max(1, plan.move_count // 40)
+
             def _on_progress(done: int, total: int, fname: str):
+                if done != total and (done % step_interval != 0):
+                    return
                 ratio = done / total if total > 0 else 1.0
-                self.after(0, lambda r=ratio, d=done, t=total, n=fname: (
+                pct = int(ratio * 100)
+                self.after(0, lambda r=ratio, d=done, t=total, p=pct, n=fname: (
                     self.progress_bar.set(r),
+                    self.progress_label.configure(text=f"{d}/{t} ({p}%)"),
+                    self.stat_success_label.configure(text=str(d)),
                     self.status_label.configure(
                         text=f"📂 초성 폴더 정리 중... ({d}/{t}) {n[:40]}",
                         text_color=THEME["status_info"]
@@ -2649,12 +2689,54 @@ class WNAPMainWindow(ctk.CTk):
                 ))
 
             result = execute_initial_folder_moves(plan, progress_callback=_on_progress)
+            elapsed = time.perf_counter() - start_ts
 
             def _on_done():
                 self.is_running = False
                 self._set_ui_state(True)
                 self._update_button_states()
+
+                # 테이블 각 행의 최종 이동 상태 반영
+                for fname, status_code in result.item_statuses.items():
+                    row_id = item_row_map.get(fname)
+                    if not row_id or not self.result_tree.exists(row_id):
+                        continue
+                    vals = list(self.result_tree.item(row_id, "values"))
+                    if status_code == "moved":
+                        vals[4] = "이동 완료"
+                        self.result_tree.item(row_id, values=tuple(vals), tags=("completed",))
+                    elif status_code == "conflict":
+                        vals[4] = "충돌 건너뜀"
+                        self.result_tree.item(row_id, values=tuple(vals), tags=("skipped",))
+                    elif status_code == "unmapped":
+                        vals[4] = "매핑 보류"
+                        self.result_tree.item(row_id, values=tuple(vals), tags=("skipped",))
+                    elif status_code == "error":
+                        vals[4] = "오류"
+                        self.result_tree.item(row_id, values=tuple(vals), tags=("failed",))
+
+                # 대시보드 KPI 및 4단계 누적 이력 영구 기록
+                skipped_total = result.conflict_count + result.unmapped_count
+                self.stat_total_label.configure(text=str(plan.total_files))
+                self.stat_success_label.configure(text=str(result.moved_count))
+                self.stat_skipped_label.configure(text=str(skipped_total))
+                self.stat_failed_label.configure(text=str(result.error_count))
+
+                stage_state = "done" if result.error_count == 0 else "error"
+                stage_detail = (
+                    f"초성정리: {result.moved_count}건 이동"
+                    f" · 충돌 {result.conflict_count}"
+                    f" · 보류 {result.unmapped_count}"
+                    f" ({elapsed:.1f}s)"
+                )
+                self._set_stage_status("execute", stage_state, stage_detail)
+
+                # 폴더 열기 버튼 연결
+                self.last_target_folder = target_path
+                self._set_button_state(self.open_folder_btn, "normal")
+
                 self.progress_bar.set(1.0)
+                self.progress_label.configure(text=f"{result.moved_count}/{plan.move_count} (100%)")
                 self.status_label.configure(
                     text=f"✅ 초성 폴더 정리 완료: {result.moved_count}개 이동 (충돌 {result.conflict_count} / 보류 {result.unmapped_count} / 오류 {result.error_count})",
                     text_color=THEME["status_success"] if result.error_count == 0 else THEME["status_warning"]
@@ -2665,7 +2747,7 @@ class WNAPMainWindow(ctk.CTk):
                     if result.folder_moved_counts.get(folder, 0) > 0
                 ]
                 msg = (
-                    f"초성 폴더 정리가 완료되었습니다.\n\n"
+                    f"초성 폴더 정리가 완료되었습니다. ({elapsed:.1f}초)\n\n"
                     f"• 대상 폴더: {result.base_dir}\n"
                     f"• 이동 완료: {result.moved_count}개\n"
                     f"• 충돌 건너뜀: {result.conflict_count}개\n"

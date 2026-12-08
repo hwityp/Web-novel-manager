@@ -78,6 +78,7 @@ class OrganizeResult:
     unmapped_count: int = 0
     error_count: int = 0
     folder_moved_counts: Dict[str, int] = field(default_factory=lambda: {f: 0 for f in SUBFOLDER_ORDER})
+    item_statuses: Dict[str, str] = field(default_factory=dict)  # filename -> 'moved' | 'conflict' | 'unmapped' | 'error'
     errors: List[str] = field(default_factory=list)
 
 
@@ -193,6 +194,10 @@ def execute_initial_folder_moves(
         unmapped_count=plan.unmapped_count
     )
 
+    for item in plan.items:
+        if item.status in ("conflict", "unmapped"):
+            result.item_statuses[item.source.name] = item.status
+
     move_items = [item for item in plan.items if item.status == "move" and item.destination and item.target_folder]
     total_moves = len(move_items)
 
@@ -204,9 +209,13 @@ def execute_initial_folder_moves(
             # 실행 시점 재확인 (동시성/충돌 안전장치)
             if dest.exists():
                 result.conflict_count += 1
+                result.item_statuses[item.source.name] = "conflict"
+                if progress_callback:
+                    progress_callback(idx, total_moves, item.source.name)
                 continue
             shutil.move(str(item.source), str(dest))
             result.moved_count += 1
+            result.item_statuses[item.source.name] = "moved"
             result.folder_moved_counts[item.target_folder] = (
                 result.folder_moved_counts.get(item.target_folder, 0) + 1
             )
@@ -214,6 +223,9 @@ def execute_initial_folder_moves(
                 progress_callback(idx, total_moves, item.source.name)
         except Exception as e:
             result.error_count += 1
+            result.item_statuses[item.source.name] = "error"
             result.errors.append(f"{item.source.name}: {e}")
+            if progress_callback:
+                progress_callback(idx, total_moves, item.source.name)
 
     return result

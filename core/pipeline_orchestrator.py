@@ -573,19 +573,22 @@ class PipelineOrchestrator:
                     dst_str = f'\\\\?\\{dst_str}'
 
             
-            # 파일 복사 (원본 보존)
-            shutil.copy2(src_str, dst_str)
-            # task.current_path = target_path # 원본 위치는 유지 (필요하다면 로직에 따라 다름, 일단 복사만 수행)
-            # 여기서는 복사된 파일로 후속 작업을 할지 원본으로 할지에 따라 다르지만, 
-            # 일단 'move'를 대체하는 것이므로 복사본이 최종 결과물이 됨.
-            task.current_path = target_path # 파이프라인 상에서는 타겟이 현재 위치가 됨
+            # 동일 경로면 이동 불필요
+            if os.path.normcase(src_str) == os.path.normcase(dst_str):
+                task.current_path = target_path
+                self.logger.debug(f"동일 경로 스킵: {source_path}")
+                return
+
+            # 파일 이동 (원본 위치에서 타겟 경로로 이동)
+            shutil.move(src_str, dst_str)
+            task.current_path = target_path
             
-            self.logger.debug(f"파일 복사: {source_path} → {target_path}")
+            self.logger.debug(f"파일 이동: {source_path} → {target_path}")
             
         except Exception as e:
-            self.logger.error(f"파일 복사 실패: {source_path} → {target_path} - {e}")
+            self.logger.error(f"파일 이동 실패: {source_path} → {target_path} - {e}")
             task.status = 'failed'
-            task.error_message = f"파일 복사 실패: {str(e)}"
+            task.error_message = f"파일 이동 실패: {str(e)}"
     
     def _generate_mapping_csv(
         self, 

@@ -5,6 +5,17 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.0.0/)를 따르며,
 버전 관리는 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다.
 
+## [v1.3.81] - 2026-12-08
+
+### Improved
+
+- **전체 실행(`4. 정규화 실행` / `⚡ 일괄 처리`) 실제 파일 이동 전환 (`core/pipeline_orchestrator.py`):**
+  - `_copy_file()` 내부를 `shutil.copy2`(복사)에서 **`shutil.move`(이동)**로 전환해 원본 중복 잔존 문제를 해소(동일 경로 스킵 및 Windows 긴 경로 `\\?\` 안전장치 유지).
+- **`📂 초성 폴더 정리` 실행 과정·결과 통계 GUI 실시간 연동 (`gui/main_window.py`, `core/utils/initial_folder_organizer.py`):**
+  - 정리 대상 파일 전체를 메인 결과 테이블(`result_tree`)에 표시하고 완료 시 행별 상태(`이동 완료`/`충돌 건너뜀`/`매핑 보류`/`오류`)와 색상 태그를 반영.
+  - 상단 대시보드 KPI(`총 파일`, `성공`, `건너뜀`, `실패`), `progress_bar` + `progress_label`(`N/M (XX%)`), 4단계 누적 이력(`4. 실행`)에 초성정리 통계 및 소요시간을 실시간·영구 기록하고 `📂 폴더 열기` 버튼 연동.
+  - 단위 테스트 41개 전 항목 통과 (`tests/test_initial_folder_organizer.py`).
+
 ## [v1.3.80] - 2026-12-08
 
 ### Added
